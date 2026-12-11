@@ -21,6 +21,8 @@ import { toast } from "sonner";
 import { UserPlus, ShieldCheck, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PaginationBar, usePagination } from "@/components/pagination-bar";
+import { TableSkeletonRows, EmptyState } from "@/components/ui-states";
+import { PAPEIS, PAPEIS_PROPOSTOS } from "@/lib/papeis";
 import { Search } from "lucide-react";
 
 export const Route = createFileRoute("/app/usuarios")({
@@ -69,6 +71,9 @@ function UsuariosPage() {
 
   const [delPerfil, setDelPerfil] = useState<Perfil | null>(null);
   const [busyDel, setBusyDel] = useState(false);
+  // Troca de perfil com confirmação (Fase 1): antes mudava direto no select,
+  // com risco de troca acidental de permissão.
+  const [roleChange, setRoleChange] = useState<{ perfil: Perfil; role: AppRole } | null>(null);
   const [busca, setBusca] = useState("");
   const [roleF, setRoleF] = useState<"todos" | AppRole>("todos");
   const [page, setPage] = useState(1);
@@ -114,21 +119,46 @@ function UsuariosPage() {
         <NewUserDialog />
       </header>
 
+      {/* Papéis e permissões (Fase 2): o que cada perfil pode ver e fazer. */}
+      <div className="rounded-lg border bg-card p-4">
+        <h2 className="font-semibold">Papéis e permissões</h2>
+        <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-3">
+          {PAPEIS.map((p) => (
+            <div key={p.role} className="rounded-lg border bg-muted/30 p-3">
+              <p className="font-semibold">{p.label}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{p.descricao}</p>
+              <ul className="mt-2 list-disc space-y-0.5 pl-4 text-xs text-muted-foreground">
+                {p.pode.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Perfis propostos e ainda não criados:{" "}
+          {PAPEIS_PROPOSTOS.map((p) => `${p.label} — ${p.descricao}`).join(" · ")}
+          {" "}Criá-los exige novo valor de perfil, ajuste nas rotas e revisão das
+          regras de acesso — decisão pendente (ver relatório da Fase 2).
+        </p>
+      </div>
+
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
         <div className="relative md:col-span-2">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input className="pl-9" placeholder="Buscar por nome ou e-mail…"
             value={busca} onChange={(e) => { setBusca(e.target.value); setPage(1); }} />
         </div>
-        <Select value={roleF} onValueChange={(v) => { setRoleF(v as typeof roleF); setPage(1); }}>
-          <SelectTrigger><SelectValue placeholder="Perfil" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todos">Todos os perfis</SelectItem>
-            <SelectItem value="owner">Owner</SelectItem>
-            <SelectItem value="admin">Admin</SelectItem>
-            <SelectItem value="instructor">Instrutor</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="space-y-1.5">
+          <Label className="text-xs">Perfil</Label>
+          <Select value={roleF} onValueChange={(v) => { setRoleF(v as typeof roleF); setPage(1); }}>
+            <SelectTrigger><SelectValue placeholder="Perfil" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos os perfis</SelectItem>
+              <SelectItem value="owner">Owner</SelectItem>
+              <SelectItem value="admin">Admin</SelectItem>
+              <SelectItem value="instructor">Instrutor</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       <div className="rounded-lg border bg-card overflow-hidden">
@@ -142,11 +172,14 @@ function UsuariosPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {isLoading && (
-              <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground py-8">Carregando…</TableCell></TableRow>
-            )}
+            {isLoading && <TableSkeletonRows rows={4} cols={4} />}
             {!isLoading && pag.pageItems.length === 0 && (
-              <TableRow><TableCell colSpan={4} className="text-center text-muted-foreground py-8">Nenhum usuário encontrado.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={4}>
+                <EmptyState
+                  title="Nenhum usuário encontrado."
+                  hint={busca || roleF !== "todos" ? "Ajuste a busca ou o filtro de perfil." : "Crie o primeiro usuário com o botão “Novo Usuário”."}
+                />
+              </TableCell></TableRow>
             )}
             {!isLoading && pag.pageItems.map((p) => {
               const isSelf = p.id === me?.id;
@@ -164,8 +197,8 @@ function UsuariosPage() {
                     <div className="flex items-center justify-end gap-2">
                       {canEdit ? (
                         <Select
-                          defaultValue={p.role}
-                          onValueChange={(v) => updateRole.mutate({ id: p.id, role: v as AppRole })}
+                          value={p.role}
+                          onValueChange={(v) => setRoleChange({ perfil: p, role: v as AppRole })}
                         >
                           <SelectTrigger className="w-[140px]">
                             <SelectValue />
@@ -180,7 +213,7 @@ function UsuariosPage() {
                         <span className="text-xs text-muted-foreground">{isSelf ? "Você" : "—"}</span>
                       )}
                       {canEdit && (
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setDelPerfil(p)}>
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setDelPerfil(p)} title={`Excluir usuário ${p.nome ?? p.email}`} aria-label={`Excluir usuário ${p.nome ?? p.email}`}>
                           <Trash2 className="h-4 w-4 text-destructive" />
                         </Button>
                       )}
@@ -206,6 +239,19 @@ function UsuariosPage() {
         description={`Excluir "${delPerfil?.nome ?? delPerfil?.email}"? Essa ação remove o acesso ao sistema.`}
         confirmLabel={busyDel ? "Excluindo…" : "Excluir"}
         onConfirm={confirmDelete}
+      />
+
+      <ConfirmDialog
+        open={!!roleChange}
+        onOpenChange={(v) => { if (!v) setRoleChange(null); }}
+        title="Alterar perfil"
+        description={`Alterar o perfil de "${roleChange?.perfil.nome ?? roleChange?.perfil.email}" de ${roleChange?.perfil.role} para ${roleChange?.role}? Isso muda o que essa pessoa pode ver e fazer no sistema.`}
+        confirmLabel="Alterar perfil"
+        onConfirm={() => {
+          if (!roleChange) return;
+          updateRole.mutate({ id: roleChange.perfil.id, role: roleChange.role });
+          setRoleChange(null);
+        }}
       />
     </div>
   );

@@ -28,7 +28,15 @@ function RecoveryRedirect() {
   return null;
 }
 
-function RemoveLovableBadge() {
+/**
+ * Remove selos injetados por ferramentas de hospedagem/geradores
+ * (ex.: selo do Lovable e o selo flutuante "Powered by Netlify") que
+ * aparecem sobre o conteúdo. O selo do Netlify não existe no código:
+ * ele é injetado pela hospedagem — esta limpeza o remove do DOM quando
+ * aparecer. Se ele persistir, precisa ser desligado nas configurações
+ * do site no painel do Netlify (ver relatório da Fase 2).
+ */
+function RemoveInjectedBadges() {
   useEffect(() => {
     if (typeof document === "undefined") return;
     const selectors = [
@@ -39,6 +47,10 @@ function RemoveLovableBadge() {
       '[class*="lovable-badge"]',
       'a[href*="lovable.dev"]',
       'a[href*="utm_source=lovable"]',
+      "#netlify-badge",
+      '[id*="netlify-badge"]',
+      '[class*="netlify-badge"]',
+      'a[href="https://www.netlify.com"]',
     ].join(",");
 
     const clean = () => {
@@ -88,7 +100,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
       { title: "Thor BJJ ERP" },
       { name: "description", content: "Sistema de gestão da Thor BJJ — alunos, contratos e financeiro." },
       { property: "og:title", content: "Thor BJJ ERP" },
@@ -120,7 +132,7 @@ function RootComponent() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <RemoveLovableBadge />
+        <RemoveInjectedBadges />
         <RecoveryRedirect />
         <Outlet />
         <Toaster richColors position="top-right" />

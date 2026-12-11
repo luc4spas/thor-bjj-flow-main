@@ -1,0 +1,21 @@
+Foto do portal no cadastro do aluno (thor-foto-cadastro-v1).
+
+Sem migration: a coluna alunos.foto_url ja existe no banco novo
+desde a entrega do portal (thor-portal-perfil-v1).
+
+O que muda:
+- Lista de Alunos: avatar com a foto ao lado do nome. Sem foto,
+  continua a inicial do nome. Se a foto nao carregar, volta para
+  a inicial.
+- Ficha do aluno: a foto grande do cabecalho passa a mostrar, nesta
+  ordem: 1) foto do portal (alunos.foto_url), 2) foto da catraca
+  local (servidor da academia), 3) iniciais do nome. Se uma falhar,
+  cai para a proxima automaticamente.
+- src/integrations/supabase/types.ts: foto_url adicionado ao tipo
+  da tabela alunos (Row/Insert/Update).
+
+Arquivos: src/routes/app.alunos.tsx,
+src/components/aluno-ficha-dialog.tsx,
+src/integrations/supabase/types.ts.
+Aplicacao: extrair este zip por cima de
+D:\SISTEMAS\thor-bjj-flow-main e reiniciar o servidor dev.

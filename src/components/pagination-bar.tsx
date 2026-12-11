@@ -56,11 +56,11 @@ export function PaginationBar({
         )}
       </div>
       <div className="flex items-center gap-1">
-        <Button variant="ghost" size="icon" className="h-7 w-7" disabled={page <= 1} onClick={() => onPageChange(1)}><ChevronsLeft className="h-4 w-4" /></Button>
-        <Button variant="ghost" size="icon" className="h-7 w-7" disabled={page <= 1} onClick={() => onPageChange(page - 1)}><ChevronLeft className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" className="h-7 w-7" disabled={page <= 1} onClick={() => onPageChange(1)} title="Primeira página" aria-label="Primeira página"><ChevronsLeft className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" className="h-7 w-7" disabled={page <= 1} onClick={() => onPageChange(page - 1)} title="Página anterior" aria-label="Página anterior"><ChevronLeft className="h-4 w-4" /></Button>
         <span className="px-2">Página {page} de {totalPages}</span>
-        <Button variant="ghost" size="icon" className="h-7 w-7" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)}><ChevronRight className="h-4 w-4" /></Button>
-        <Button variant="ghost" size="icon" className="h-7 w-7" disabled={page >= totalPages} onClick={() => onPageChange(totalPages)}><ChevronsRight className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" className="h-7 w-7" disabled={page >= totalPages} onClick={() => onPageChange(page + 1)} title="Próxima página" aria-label="Próxima página"><ChevronRight className="h-4 w-4" /></Button>
+        <Button variant="ghost" size="icon" className="h-7 w-7" disabled={page >= totalPages} onClick={() => onPageChange(totalPages)} title="Última página" aria-label="Última página"><ChevronsRight className="h-4 w-4" /></Button>
       </div>
     </div>
   );

@@ -1,10 +1,18 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { ProtectedRoute } from "@/components/protected-route";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { fmtBRL } from "@/lib/format";
-import { TrendingUp, AlertTriangle, Receipt, Users, UserCheck, UserX, UserPlus, FileSignature, Cake } from "lucide-react";
+import { fmtBRL, fmtDate } from "@/lib/format";
+import { receitaPrevistaMes } from "@/lib/metricas";
+import { corFaixa } from "@/lib/faixas";
+import { calcularAlertasSumindo } from "@/lib/retencao";
+import { RegistrarContatoDialog } from "@/components/registrar-contato-dialog";
+import { FaixaBelt } from "@/components/faixa-belt";
+import { useState } from "react";
+import { KpiSkeleton } from "@/components/ui-states";
+import { Skeleton } from "@/components/ui/skeleton";
+import { TrendingUp, AlertTriangle, Receipt, Users, UserCheck, UserX, UserPlus, FileSignature, Cake, MessageCircle } from "lucide-react";
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, Cell,
 } from "recharts";
@@ -18,6 +26,7 @@ export const Route = createFileRoute("/app/dashboard")({
 });
 
 function Dashboard() {
+  const qc = useQueryClient();
   const { data: trans, isLoading: lT } = useQuery({
     queryKey: ["dash-trans"],
     queryFn: async () => {
@@ -34,7 +43,7 @@ function Dashboard() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("alunos")
-        .select("id,nome,faixa,graus,data_nascimento,created_at");
+        .select("id,nome,faixa,graus,data_nascimento,telefone,created_at");
       if (error) throw error;
       return data ?? [];
     },
@@ -45,7 +54,59 @@ function Dashboard() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("contratos")
-        .select("id,id_aluno,status,data_inicio,data_fim");
+        .select("id,id_aluno,id_plano,status,data_inicio,data_fim,valor_total,renovacao_automatica");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  // Duração dos planos (para o valor mensal do contrato: valor_total / duracao_meses)
+  const { data: planos } = useQuery({
+    queryKey: ["dash-planos"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("planos").select("id,duracao_meses");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+
+  // Retenção (Fase 3, item 1): check-ins das últimas 8 semanas + último
+  // contato de retenção registrado por aluno.
+  const [contatoAluno, setContatoAluno] = useState<{ id: string; nome: string } | null>(null);
+  const { data: checkins8s, isLoading: lCk } = useQuery({
+    queryKey: ["dash-checkins-8s"],
+    queryFn: async () => {
+      const de = new Date(Date.now() - 56 * 24 * 3600 * 1000).toISOString();
+      const { data, error } = await supabase
+        .from("checkins")
+        .select("id_aluno,data_hora")
+        .gte("data_hora", de)
+        .order("data_hora", { ascending: false })
+        .limit(5000);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const { data: contatosRet, isLoading: lCt } = useQuery({
+    queryKey: ["dash-contatos-retencao"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("contatos_retencao")
+        .select("id_aluno,canal,created_at")
+        .order("created_at", { ascending: false })
+        .limit(500);
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const { data: experimentaisPendentes, isLoading: lEx } = useQuery({
+    queryKey: ["dash-experimentais-pendentes"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("aulas_experimentais")
+        .select("id,nome,telefone,turma_interesse,dia_preferido,horario_preferido,created_at")
+        .eq("status", "pendente")
+        .order("created_at", { ascending: false });
       if (error) throw error;
       return data ?? [];
     },
@@ -59,10 +120,22 @@ function Dashboard() {
   const aList = alunos ?? [];
   const cList = contratos ?? [];
 
-  // Financeiro
-  const receitaPrevista = tList
-    .filter((t) => t.tipo === "receita" && new Date(t.data_vencimento) >= startMonth && new Date(t.data_vencimento) <= endMonth)
-    .reduce((s, t) => s + Number(t.valor), 0);
+  // Financeiro — definições em src/lib/metricas.ts (uma fórmula só, em todas as telas).
+  // Receita prevista (mês) = soma do valor mensal dos contratos ativos e vigentes.
+  // (Antes somava as transações com vencimento no mês, o que gerava R$ 450,00
+  // com 98 contratos ativos — valor incompatível com a base.)
+  const duracaoByPlano = new Map((planos ?? []).map((p) => [p.id, p.duracao_meses]));
+  const receitaPrevista = receitaPrevistaMes(
+    cList.map((c) => ({
+      valor_total: (c as { valor_total?: number }).valor_total ?? 0,
+      duracao_meses: duracaoByPlano.get((c as { id_plano?: string }).id_plano ?? "") ?? 1,
+      status: c.status,
+      data_fim: c.data_fim,
+      // Contrato contínuo conta sempre na receita prevista (ver metricas.ts).
+      renovacao_automatica: (c as { renovacao_automatica?: boolean | null }).renovacao_automatica ?? false,
+    })),
+    endMonth,
+  );
   const receitaRecebida = tList
     .filter((t) => t.tipo === "receita" && t.status === "pago" && t.data_pagamento && new Date(t.data_pagamento) >= startMonth && new Date(t.data_pagamento) <= endMonth)
     .reduce((s, t) => s + Number(t.valor), 0);
@@ -86,12 +159,35 @@ function Dashboard() {
   }).length;
   const contratosAtivos = cList.filter((c) => c.status === "ativo").length;
 
-  // Aniversariantes do mês
-  const aniversariantes = aList.filter((a) => {
-    if (!a.data_nascimento) return false;
-    const d = new Date(a.data_nascimento);
-    return d.getMonth() === today.getMonth();
-  });
+  // Alerta de aluno sumindo (Fase 3, item 1) — ver src/lib/retencao.ts.
+  // Só alunos com contrato ativo; padrão = média semanal das 6 semanas
+  // anteriores às últimas 2 semanas.
+  const alertasSumindo = calcularAlertasSumindo(
+    aList
+      .filter((a) => alunosAtivosIds.has(a.id))
+      .map((a) => ({ id: a.id, nome: a.nome, telefone: a.telefone, faixa: a.faixa, graus: a.graus })),
+    (checkins8s ?? []).map((c) => ({ id_aluno: c.id_aluno, data_hora: c.data_hora })),
+    (contatosRet ?? []).map((c) => ({ id_aluno: c.id_aluno, canal: c.canal, created_at: c.created_at })),
+  );
+
+  // Aniversariantes dos próximos 7 dias (hoje incluído), sem duplicata.
+  const aniversariantes = (() => {
+    const hoje0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const comDiff = aList
+      .filter((a) => a.data_nascimento)
+      .map((a) => {
+        const d = new Date(a.data_nascimento!);
+        const prox = new Date(today.getFullYear(), d.getMonth(), d.getDate());
+        if (prox < hoje0) prox.setFullYear(prox.getFullYear() + 1);
+        return { aluno: a, diffDias: Math.round((prox.getTime() - hoje0.getTime()) / 86400000) };
+      })
+      .filter((x) => x.diffDias >= 0 && x.diffDias <= 7);
+    const vistos = new Set<string>();
+    return comDiff
+      .sort((x, y) => x.diffDias - y.diffDias)
+      .filter((x) => (vistos.has(x.aluno.id) ? false : (vistos.add(x.aluno.id), true)))
+      .map((x) => x.aluno);
+  })();
 
   // Distribuição por faixa
   const faixaMap: Record<string, number> = {};
@@ -99,19 +195,10 @@ function Dashboard() {
     const f = a.faixa || "Branca";
     faixaMap[f] = (faixaMap[f] ?? 0) + 1;
   });
-  const faixaCores: Record<string, string> = {
-    Branca: "oklch(0.95 0 0)",
-    Cinza: "oklch(0.65 0 0)",
-    Amarela: "oklch(0.85 0.18 95)",
-    Laranja: "oklch(0.72 0.19 55)",
-    Verde: "oklch(0.65 0.16 145)",
-    Azul: "oklch(0.6 0.18 250)",
-    Roxa: "oklch(0.5 0.2 305)",
-    Marrom: "oklch(0.45 0.08 50)",
-    Preta: "oklch(0.25 0 0)",
-  };
+  // Distribuição por faixa — cores oficiais em src/lib/faixas.ts (Fase 2).
+  // Uma cor por faixa, igual em Dashboard, Relatórios e ficha do aluno.
   const faixaData = Object.entries(faixaMap).map(([faixa, qtd]) => ({
-    faixa, qtd, fill: faixaCores[faixa] ?? "oklch(0.6 0 0)",
+    faixa, qtd, fill: corFaixa(faixa),
   }));
 
   // Fluxo 6 meses
@@ -129,7 +216,7 @@ function Dashboard() {
     };
   });
 
-  const isLoading = lT || lA || lC;
+  const isLoading = lT || lA || lC || lCk || lCt || lEx;
 
   return (
     <div className="space-y-6">
@@ -142,10 +229,10 @@ function Dashboard() {
       <section className="space-y-3">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Alunos</h2>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          <KpiCard title="Total de Alunos" value={String(totalAlunos)} icon={<Users className="h-5 w-5" />} tone="info" />
-          <KpiCard title="Alunos Ativos" value={String(ativos)} icon={<UserCheck className="h-5 w-5" />} tone="success" />
-          <KpiCard title="Alunos Inativos" value={String(inativos)} icon={<UserX className="h-5 w-5" />} tone="danger" />
-          <KpiCard title="Novos no Mês" value={String(novosMes)} icon={<UserPlus className="h-5 w-5" />} tone="info" />
+          <KpiCard title="Total de Alunos" value={String(totalAlunos)} icon={<Users className="h-5 w-5" />} tone="info" loading={isLoading} />
+          <KpiCard title="Alunos Ativos" value={String(ativos)} icon={<UserCheck className="h-5 w-5" />} tone="success" loading={isLoading} />
+          <KpiCard title="Alunos Inativos" value={String(inativos)} icon={<UserX className="h-5 w-5" />} tone="danger" loading={isLoading} />
+          <KpiCard title="Novos no Mês" value={String(novosMes)} icon={<UserPlus className="h-5 w-5" />} tone="info" loading={isLoading} />
         </div>
       </section>
 
@@ -153,10 +240,118 @@ function Dashboard() {
       <section className="space-y-3">
         <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Financeiro</h2>
         <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          <KpiCard title="Receita Prevista (mês)" value={fmtBRL(receitaPrevista)} icon={<TrendingUp className="h-5 w-5" />} tone="success" />
-          <KpiCard title="Recebido no Mês" value={fmtBRL(receitaRecebida)} icon={<Receipt className="h-5 w-5" />} tone="info" />
-          <KpiCard title="Inadimplência" value={fmtBRL(inadimplencia)} icon={<AlertTriangle className="h-5 w-5" />} tone="danger" />
-          <KpiCard title="Contas a Pagar" value={fmtBRL(contasPagar)} icon={<Receipt className="h-5 w-5" />} tone="warning" />
+          <Link to="/app/contratos" className="contents">
+            <KpiCard title="Receita Prevista (mês)" value={fmtBRL(receitaPrevista)} icon={<TrendingUp className="h-5 w-5" />} tone="success" loading={isLoading} hint="Soma do valor mensal dos contratos ativos — clique para ver a lista" />
+          </Link>
+          <KpiCard title="Recebido no Mês" value={fmtBRL(receitaRecebida)} icon={<Receipt className="h-5 w-5" />} tone="info" loading={isLoading} />
+          <KpiCard title="Inadimplência" value={fmtBRL(inadimplencia)} icon={<AlertTriangle className="h-5 w-5" />} tone="danger" loading={isLoading} />
+          <KpiCard title="Contas a Pagar" value={fmtBRL(contasPagar)} icon={<Receipt className="h-5 w-5" />} tone="warning" loading={isLoading} />
+        </div>
+      </section>
+
+      {/* Retenção (Fase 3, item 1) + aulas experimentais (item 4) */}
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Retenção</h2>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <UserX className="h-4 w-4" /> Alunos sumindo
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {isLoading ? (
+                <div className="space-y-2"><Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-2/3" /></div>
+              ) : alertasSumindo.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  Ninguém sumiu: todos os alunos com contrato ativo treinaram nas últimas 2 semanas dentro do padrão deles.
+                </p>
+              ) : (
+                <ul className="max-h-64 space-y-3 overflow-y-auto">
+                  {alertasSumindo.map((a) => {
+                    const tel = (a.telefone ?? "").replace(/\D/g, "");
+                    return (
+                      <li key={a.id_aluno} className="rounded-md border border-border p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium">{a.nome}</span>
+                            <span className="mt-1 block"><FaixaBelt faixa={a.faixa} graus={a.graus} /></span>
+                          </span>
+                          <span className={[
+                            "rounded-full px-2 py-0.5 text-xs font-medium",
+                            a.nivel === "sumiu" ? "bg-primary/15 text-primary" : "bg-warning/15 text-warning",
+                          ].join(" ")}>
+                            {a.nivel === "sumiu" ? "Sumiu" : "Em risco"}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          {a.diasSemTreino} dia(s) sem treinar · padrão {a.mediaSemanalBase}x/semana · últimas 2 semanas {a.mediaSemanalRecente}x/semana
+                          {a.ultimoAcesso ? ` · último treino ${fmtDate(a.ultimoAcesso.slice(0, 10))}` : ""}
+                        </p>
+                        {a.ultimoContatoEm && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Último contato: {fmtDate(a.ultimoContatoEm.slice(0, 10))} ({a.ultimoContatoCanal})
+                          </p>
+                        )}
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          {tel && (
+                            <a
+                              href={`https://wa.me/55${tel}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-md bg-success/15 px-2 py-1 text-xs font-medium text-success hover:bg-success/25"
+                              title="Falar com o aluno no WhatsApp"
+                            >
+                              <MessageCircle className="h-3 w-3" /> WhatsApp
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setContatoAluno({ id: a.id_aluno, nome: a.nome })}
+                            className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-1 text-xs font-medium hover:bg-muted/70"
+                          >
+                            Registrar contato
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <p className="mt-3 text-xs text-muted-foreground">
+                Padrão = média semanal das 6 semanas anteriores às últimas 2. “Sumiu” = 10+ dias sem treinar e zero treino nas últimas 2 semanas.
+              </p>
+            </CardContent>
+          </Card>
+
+          <Link to="/app/experimentais" className="block">
+            <Card className="h-full transition-colors hover:border-primary/50">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <UserPlus className="h-4 w-4" /> Aulas experimentais
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {isLoading ? (
+                  <KpiSkeleton />
+                ) : (
+                  <>
+                    <p className="text-3xl font-bold">{experimentaisPendentes?.length ?? 0}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">pedido(s) aguardando aprovação — clique para ver a lista</p>
+                    {(experimentaisPendentes ?? []).slice(0, 4).map((e) => (
+                      <p key={e.id} className="mt-2 truncate text-sm">
+                        {e.nome}
+                        <span className="text-muted-foreground">
+                          {" "}· {e.turma_interesse}
+                          {e.dia_preferido ? ` · ${fmtDate(e.dia_preferido)}` : ""}
+                        </span>
+                      </p>
+                    ))}
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </Link>
         </div>
       </section>
 
@@ -167,7 +362,7 @@ function Dashboard() {
           <CardContent>
             <div className="h-72">
               {isLoading ? (
-                <p className="text-sm text-muted-foreground">Carregando…</p>
+                <Skeleton className="h-full w-full" />
               ) : (
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chart}>
@@ -199,7 +394,7 @@ function Dashboard() {
           <CardContent>
             <div className="h-72">
               {isLoading ? (
-                <p className="text-sm text-muted-foreground">Carregando…</p>
+                <Skeleton className="h-full w-full" />
               ) : faixaData.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Nenhum aluno cadastrado.</p>
               ) : (
@@ -223,36 +418,54 @@ function Dashboard() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <FileSignature className="h-4 w-4" /> Contratos Ativos
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="text-3xl font-bold">{contratosAtivos}</p>
-            <p className="text-sm text-muted-foreground mt-1">contratos vigentes na academia</p>
-          </CardContent>
-        </Card>
+        <Link to="/app/contratos" className="block">
+          <Card className="transition-colors hover:border-primary/50">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <FileSignature className="h-4 w-4" /> Contratos Ativos
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {isLoading ? <KpiSkeleton /> : <p className="text-3xl font-bold">{contratosAtivos}</p>}
+              <p className="text-sm text-muted-foreground mt-1">contratos vigentes na academia — clique para ver a lista</p>
+            </CardContent>
+          </Card>
+        </Link>
 
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Cake className="h-4 w-4" /> Aniversariantes do Mês
+              <Cake className="h-4 w-4" /> Aniversariantes — próximos 7 dias
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {aniversariantes.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nenhum aniversariante neste mês.</p>
+            {isLoading ? (
+              <div className="space-y-2"><Skeleton className="h-5 w-full" /><Skeleton className="h-5 w-2/3" /></div>
+            ) : aniversariantes.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nenhum aniversariante nos próximos 7 dias.</p>
             ) : (
               <ul className="space-y-2 max-h-48 overflow-y-auto">
                 {aniversariantes.map((a) => {
                   const d = new Date(a.data_nascimento!);
+                  const tel = (a.telefone ?? "").replace(/\D/g, "");
                   return (
-                    <li key={a.id} className="flex items-center justify-between text-sm">
-                      <span>{a.nome}</span>
-                      <span className="text-muted-foreground">
-                        {d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}
+                    <li key={a.id} className="flex items-center justify-between gap-2 text-sm">
+                      <span className="min-w-0 truncate">{a.nome}</span>
+                      <span className="flex shrink-0 items-center gap-2">
+                        <span className="text-muted-foreground">
+                          {d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })}
+                        </span>
+                        {tel && (
+                          <a
+                            href={`https://wa.me/55${tel}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-md bg-success/15 px-2 py-1 text-xs font-medium text-success hover:bg-success/25"
+                            title="Parabenizar no WhatsApp"
+                          >
+                            <MessageCircle className="h-3 w-3" /> WhatsApp
+                          </a>
+                        )}
                       </span>
                     </li>
                   );
@@ -262,11 +475,19 @@ function Dashboard() {
           </CardContent>
         </Card>
       </div>
+
+      <RegistrarContatoDialog
+        open={!!contatoAluno}
+        onOpenChange={(v) => { if (!v) setContatoAluno(null); }}
+        onSaved={() => qc.invalidateQueries({ queryKey: ["dash-contatos-retencao"] })}
+        alunoId={contatoAluno?.id ?? null}
+        alunoNome={contatoAluno?.nome}
+      />
     </div>
   );
 }
 
-function KpiCard({ title, value, icon, tone }: { title: string; value: string; icon: React.ReactNode; tone: "success" | "danger" | "warning" | "info" }) {
+function KpiCard({ title, value, icon, tone, loading, hint }: { title: string; value: string; icon: React.ReactNode; tone: "success" | "danger" | "warning" | "info"; loading?: boolean; hint?: string }) {
   const colors = {
     success: "text-success bg-success/10",
     danger: "text-primary bg-primary/15",
@@ -276,11 +497,12 @@ function KpiCard({ title, value, icon, tone }: { title: string; value: string; i
   return (
     <Card>
       <CardContent className="flex items-center justify-between p-6">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs uppercase tracking-wider text-muted-foreground">{title}</p>
-          <p className="mt-1 text-2xl font-bold">{value}</p>
+          {loading ? <KpiSkeleton /> : <p className="mt-1 text-2xl font-bold">{value}</p>}
+          {hint ? <p className="mt-1 text-xs text-muted-foreground">{hint}</p> : null}
         </div>
-        <div className={["flex h-12 w-12 items-center justify-center rounded-lg", colors[tone]].join(" ")}>
+        <div className={["flex h-12 w-12 shrink-0 items-center justify-center rounded-lg", colors[tone]].join(" ")}>
           {icon}
         </div>
       </CardContent>

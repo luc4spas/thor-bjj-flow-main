@@ -45,14 +45,24 @@ function maskCEP(v: string) {
   return v.replace(/\D/g, "").slice(0, 8).replace(/(\d{5})(\d)/, "$1-$2");
 }
 
+export interface AlunoPrefill {
+  nome?: string;
+  data_nascimento?: string | null;
+  telefone?: string | null;
+  email?: string | null;
+}
+
 interface Props {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onSaved: () => void;
+  /** Chamado com o id do aluno criado/atualizado (Fase 3: conversão da aula experimental). */
+  onSaved: (alunoId?: string) => void;
   aluno?: AlunoEditPayload | null;
+  /** Dados para pré-preencher um NOVO aluno (ex.: conversão da aula experimental). */
+  prefill?: AlunoPrefill | null;
 }
 
-export function AlunoFormDialog({ open, onOpenChange, onSaved, aluno }: Props) {
+export function AlunoFormDialog({ open, onOpenChange, onSaved, aluno, prefill }: Props) {
   const isEdit = !!aluno;
   const [tab, setTab] = useState("dados");
   const [busy, setBusy] = useState(false);
@@ -89,7 +99,7 @@ export function AlunoFormDialog({ open, onOpenChange, onSaved, aluno }: Props) {
   const { data: planos } = useQuery({
     queryKey: ["planos"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("planos").select("*").order("duracao_meses");
+      const { data, error } = await supabase.from("planos").select("*").eq("ativo", true).order("duracao_meses");
       if (error) throw error;
       return data ?? [];
     },
@@ -206,14 +216,14 @@ export function AlunoFormDialog({ open, onOpenChange, onSaved, aluno }: Props) {
         setRespNome(""); setRespCpf(""); setRespTel(""); setRespEmail("");
       }
     } else {
-      setNome(""); setDataNasc(""); setFaixa("Branca"); setGraus("0");
-      setTelefone(""); setEmail(""); setCpf(""); setObservacoes("");
+      setNome(prefill?.nome ?? ""); setDataNasc(prefill?.data_nascimento ?? ""); setFaixa("Branca"); setGraus("0");
+      setTelefone(prefill?.telefone ?? ""); setEmail(prefill?.email ?? ""); setCpf(""); setObservacoes("");
       setRua(""); setNumero(""); setBairro(""); setCidade(""); setCep(""); setUf("");
       setRespNome(""); setRespCpf(""); setRespTel(""); setRespEmail("");
       setPlanoId(""); setValorTotal(""); setDiaVenc("10"); setTitularId(""); setTitularContratoAmigoId("");
       setDataInicio(new Date().toISOString().slice(0, 10));
     }
-  }, [open, aluno]);
+  }, [open, aluno, prefill]);
 
   useEffect(() => {
     if (planoId && planos && !isEdit) {
@@ -240,6 +250,7 @@ export function AlunoFormDialog({ open, onOpenChange, onSaved, aluno }: Props) {
 
     setBusy(true);
     try {
+      let alunoCriadoId: string | null = null;
       let idResponsavel: string | null = aluno?.id_responsavel ?? null;
       if (respNome.trim()) {
         if (idResponsavel) {
@@ -288,6 +299,7 @@ export function AlunoFormDialog({ open, onOpenChange, onSaved, aluno }: Props) {
         const { data: alunoNovo, error: ea } = await supabase.from("alunos")
           .insert(payloadAluno).select("id").single();
         if (ea) throw ea;
+        alunoCriadoId = alunoNovo.id;
 
         const plano = planos?.find((p) => p.id === planoId)!;
         const inicio = new Date(dataInicio + "T00:00:00");
@@ -301,6 +313,9 @@ export function AlunoFormDialog({ open, onOpenChange, onSaved, aluno }: Props) {
           valor_total: Number(valorTotal),
           dia_vencimento: Number(diaVenc),
           status: "ativo",
+          // Cobrança recorrente: plano mensal (1 mês) já nasce contínuo —
+          // todo mês gera uma cobrança nova até o cancelamento.
+          renovacao_automatica: plano.duracao_meses === 1,
           titular_contrato_id: (isAmigo && titularContratoAmigoId && titularContratoAmigoId !== "__none__")
             ? titularContratoAmigoId : null,
         });
@@ -316,7 +331,9 @@ export function AlunoFormDialog({ open, onOpenChange, onSaved, aluno }: Props) {
         }
       }
 
-      onSaved();
+      // Devolve o id do aluno criado/atualizado (Fase 3: conversão da
+      // aula experimental precisa vincular o pedido ao aluno).
+      onSaved(isEdit ? aluno!.id : (alunoCriadoId ?? undefined));
       onOpenChange(false);
     } catch (e: unknown) {
       toast.error((e as Error).message ?? "Erro ao salvar");

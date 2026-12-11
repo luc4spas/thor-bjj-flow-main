@@ -1,0 +1,1060 @@
+diff --git a/src/components/faixa-belt.tsx b/src/components/faixa-belt.tsx
+new file mode 100644
+index 0000000..0628ad0
+--- /dev/null
++++ b/src/components/faixa-belt.tsx
+@@ -0,0 +1,79 @@
++/**
++ * Faixa do aluno desenhada como ela é de verdade (Fase 3, item 3).
++ *
++ * Referência visual: faixa na cor do aluno, com a ponta na extremidade
++ * e as listras brancas dos graus. Faixas coloridas (Branca, Cinza,
++ * Amarela, Laranja, Verde, Azul, Roxa, Marrom) levam ponta PRETA;
++ * a faixa Preta leva ponta VERMELHA (#DC2626), como no jiu-jitsu.
++ *
++ * Versão compacta para a lista: um pedaço da faixa com a ponta e as
++ * listras, ao lado do nome e dos graus. `size="md"` para a ficha.
++ */
++
++import { corFaixa } from "@/lib/faixas";
++
++const MAX_GRAUS = 6;
++
++export function FaixaBelt({
++  faixa,
++  graus,
++  size = "sm",
++  showLabel = true,
++}: {
++  faixa: string | null | undefined;
++  graus?: number | null;
++  size?: "sm" | "md" | "lg";
++  showLabel?: boolean;
++}) {
++  const nome = faixa ?? "—";
++  const nGraus = Math.max(0, Math.min(MAX_GRAUS, Math.round(graus ?? 0)));
++  const isPreta = (faixa ?? "").toLowerCase() === "preta";
++  const corPonta = isPreta ? "#DC2626" : "#111111";
++  const corCorpo = corFaixa(faixa);
++
++  const dims =
++    size === "lg"
++      ? { h: "h-[26px]", w: "w-[188px]", tip: "w-[42px]", stripe: "w-[4px]" }
++      : size === "md"
++      ? { h: "h-[18px]", w: "w-[132px]", tip: "w-[30px]", stripe: "w-[3px]" }
++      : { h: "h-[13px]", w: "w-[92px]", tip: "w-[21px]", stripe: "w-[2px]" };
++
++  return (
++    <span className="inline-flex items-center gap-2" title={`Faixa ${nome}${nGraus ? ` · ${nGraus} grau(s)` : ""}`}>
++      <span
++        className={[
++          "relative inline-flex shrink-0 overflow-hidden rounded-[2px] border border-black/40",
++          dims.h,
++          dims.w,
++        ].join(" ")}
++        style={{ backgroundColor: corCorpo }}
++        role="img"
++        aria-label={`Faixa ${nome}${nGraus ? `, ${nGraus} grau(s)` : ""}`}
++      >
++        {/* Textura do tecido: listras horizontais sutis */}
++        <span
++          className="pointer-events-none absolute inset-0"
++          style={{
++            backgroundImage:
++              "repeating-linear-gradient(to bottom, rgba(0,0,0,0.10) 0px, rgba(0,0,0,0.10) 1px, transparent 1px, transparent 4px)",
++          }}
++        />
++        {/* Ponta da faixa com as listras dos graus */}
++        <span
++          className={["absolute right-0 top-0 flex h-full items-stretch justify-center gap-[3px] border-l border-black/50 py-[2px]", dims.tip].join(" ")}
++          style={{ backgroundColor: corPonta }}
++        >
++          {Array.from({ length: nGraus }).map((_, i) => (
++            <span key={i} className={["bg-white", dims.stripe].join(" ")} />
++          ))}
++        </span>
++      </span>
++      {showLabel && (
++        <span className="whitespace-nowrap text-sm">
++          {nome}
++          {nGraus ? <span className="text-muted-foreground"> · {nGraus}º</span> : null}
++        </span>
++      )}
++    </span>
++  );
++}
+diff --git a/src/lib/portal.ts b/src/lib/portal.ts
+new file mode 100644
+index 0000000..3412f83
+--- /dev/null
++++ b/src/lib/portal.ts
+@@ -0,0 +1,314 @@
++/**
++ * Portal do aluno + cadastro por link com termo digital — Fase 4.
++ *
++ * Fonte única do texto do termo, dos tipos do portal e das chamadas às
++ * funções SECURITY DEFINER da migration 20261211170100. O texto do termo
++ * é enviado junto com o cadastro e guardado como snapshot no banco, para
++ * o documento assinado nunca mudar depois.
++ *
++ * ATENÇÃO — TEXTO DO TERMO: este é um texto padrão curto, não revisado
++ * por advogado. A academia deve revisar o texto com um advogado antes de
++ * divulgar o link de cadastro. O aviso aparece na tela de cadastro.
++ */
++
++import { supabase } from "@/integrations/supabase/client";
++
++export const TERMO_VERSAO = "2026-12-11 v1";
++
++/** Aviso exibido na tela de cadastro e na impressão do termo. */
++export const AVISO_TERMO_REVISAO =
++  "Texto padrão de responsabilidade para a prática de jiu-jitsu. A academia deve revisar este texto com um advogado antes de usá-lo como documento oficial.";
++
++export const TERMO_TEXTO = `TERMO DE RESPONSABILIDADE — PRÁTICA DE JIU-JITSU
++Thor BJJ CF — Cabo Frio, RJ
++
++1. Declaro que estou ciente de que a prática do jiu-jitsu é uma atividade física de contato, que envolve esforço físico intenso, quedas, torções e contato corporal, e que, mesmo com todos os cuidados da equipe, existe risco de lesões.
++
++2. Declaro que estou em boas condições de saúde para a prática de atividade física e que informei à academia qualquer condição de saúde, lesão ou limitação que possa interferir nos treinos. Comprometo-me a avisar a equipe sobre qualquer mudança na minha saúde.
++
++3. Comprometo-me a seguir as orientações dos professores, a respeitar os colegas de treino e as regras da academia, e a usar os equipamentos de proteção recomendados.
++
++4. Em caso de menor de idade, o responsável legal abaixo declara que autoriza a participação do menor nas aulas e assume as declarações acima em nome dele.
++
++5. Autorizo a academia a prestar os primeiros socorros e a acionar atendimento de emergência caso eu (ou o menor sob minha responsabilidade) precise durante as aulas.
++
++6. Estou ciente de que este termo é registrado com a minha assinatura digitada, a data e a hora do envio, e de que a academia guarda este documento na ficha do aluno.
++
++Ao marcar o aceite e digitar meu nome como assinatura, confirmo que li e concordo com este termo.`;
++
++export const FAIXA_OPCOES = [
++  "Branca",
++  "Cinza",
++  "Amarela",
++  "Laranja",
++  "Verde",
++  "Azul",
++  "Roxa",
++  "Marrom",
++  "Preta",
++] as const;
++
++/** Somente dígitos (para comparar telefone/CPF sem formatação). */
++export function soDigitos(v: string | null | undefined): string {
++  return (v ?? "").replace(/\D/g, "");
++}
++
++export function maskCPF(v: string): string {
++  return v
++    .replace(/\D/g, "")
++    .slice(0, 11)
++    .replace(/(\d{3})(\d)/, "$1.$2")
++    .replace(/(\d{3})(\d)/, "$1.$2")
++    .replace(/(\d{3})(\d{1,2})$/, "$1-$2");
++}
++
++export function idadeEm(dataNascimento: string | null | undefined): number | null {
++  if (!dataNascimento) return null;
++  const nasc = new Date(dataNascimento + "T00:00:00");
++  if (Number.isNaN(nasc.getTime())) return null;
++  const hoje = new Date();
++  let idade = hoje.getFullYear() - nasc.getFullYear();
++  const m = hoje.getMonth() - nasc.getMonth();
++  if (m < 0 || (m === 0 && hoje.getDate() < nasc.getDate())) idade -= 1;
++  return idade;
++}
++
++/** "2 anos e 3 meses", "5 meses" ou "menos de 1 mês" a partir de uma data ISO. */
++export function tempoTreinoTexto(inicioISO: string | null | undefined): string {
++  if (!inicioISO) return "—";
++  const inicio = new Date(inicioISO + (inicioISO.length === 10 ? "T00:00:00" : ""));
++  if (Number.isNaN(inicio.getTime())) return "—";
++  const hoje = new Date();
++  let meses =
++    (hoje.getFullYear() - inicio.getFullYear()) * 12 + (hoje.getMonth() - inicio.getMonth());
++  if (hoje.getDate() < inicio.getDate()) meses -= 1;
++  if (meses < 1) return "menos de 1 mês";
++  if (meses < 12) return meses === 1 ? "1 mês" : `${meses} meses`;
++  const anos = Math.floor(meses / 12);
++  const resto = meses % 12;
++  const a = anos === 1 ? "1 ano" : `${anos} anos`;
++  return resto === 0 ? a : `${a} e ${resto === 1 ? "1 mês" : `${resto} meses`}`;
++}
++
++/* ------------------------------------------------------------------ */
++/* Cliente sem tipagem gerada: as tabelas/funções da Fase 4 ainda não  */
++/* estão em src/integrations/supabase/types.ts (arquivo gerado, fora   */
++/* do escopo desta entrega). O acesso passa por este wrapper, com      */
++/* `unknown` nas bordas, em vez de espalhar `as any` pelo código.      */
++/* ------------------------------------------------------------------ */
++
++type RpcResult = { data: unknown; error: { message: string } | null };
++
++interface UntypedClient {
++  rpc: (fn: string, args?: Record<string, unknown>) => Promise<RpcResult>;
++  from: (table: string) => {
++    select: (...args: unknown[]) => PromiseTypeShim;
++    insert: (values: unknown) => PromiseTypeShim;
++    update: (values: unknown) => PromiseTypeShim;
++  };
++}
++
++/** Mínimo necessário para encadear .eq/.order/.limit/.single/.maybeSingle. */
++export interface PromiseTypeShim extends Promise<{ data: unknown; error: { message: string } | null }> {
++  eq: (col: string, val: unknown) => PromiseTypeShim;
++  neq: (col: string, val: unknown) => PromiseTypeShim;
++  order: (col: string, opts?: { ascending?: boolean }) => PromiseTypeShim;
++  limit: (n: number) => PromiseTypeShim;
++  single: () => Promise<{ data: unknown; error: { message: string } | null }>;
++  maybeSingle: () => Promise<{ data: unknown; error: { message: string } | null }>;
++}
++
++export const dbFase4 = supabase as unknown as UntypedClient;
++
++function rpcError(e: { message: string } | null | undefined): Error {
++  return new Error(e?.message ?? "Erro inesperado");
++}
++
++/* ------------------------------------------------------------------ */
++/* Portal do aluno                                                     */
++/* ------------------------------------------------------------------ */
++
++export interface PortalSessao {
++  matricula: number;
++  /** Token efêmero: vive só no React state (nunca em localStorage). */
++  token: string;
++  nome: string;
++}
++
++export interface PortalDados {
++  nome: string;
++  matricula: number;
++  faixa: string;
++  graus: number;
++  plano_ativo: string | null;
++  inicio_treino: string | null;
++  frequencia_mes: { treinos: number; dias_distintos: number; datas: string[] };
++  proxima_mensalidade: {
++    valor: number;
++    data_vencimento: string;
++    descricao: string | null;
++    competencia: string | null;
++    atrasada: boolean;
++  } | null;
++  em_aberto_total: number;
++  chave_pix: string | null;
++  whatsapp_academia: string | null;
++  termo: {
++    texto_termo: string;
++    termo_versao: string;
++    assinatura_nome: string;
++    data_assinatura: string | null;
++  } | null;
++}
++
++/**
++ * Verifica matrícula + telefone/CPF e cria a sessão do portal (12h).
++ * Não há senha: o segundo fator é o telefone ou CPF já cadastrado.
++ */
++export async function portalVerificar(matricula: number, segredo: string): Promise<PortalSessao> {
++  const { data, error } = await dbFase4.rpc("portal_verificar", {
++    p_matricula: matricula,
++    p_segredo: segredo,
++  });
++  if (error) throw rpcError(error);
++  const r = data as { token: string; matricula: number; nome: string };
++  return { token: r.token, matricula: r.matricula, nome: r.nome };
++}
++
++export async function portalDados(sessao: PortalSessao): Promise<PortalDados> {
++  const { data, error } = await dbFase4.rpc("portal_dados", {
++    p_matricula: sessao.matricula,
++    p_token: sessao.token,
++  });
++  if (error) throw rpcError(error);
++  return data as PortalDados;
++}
++
++export async function portalEncerrar(sessao: PortalSessao): Promise<void> {
++  await dbFase4.rpc("portal_encerrar", {
++    p_matricula: sessao.matricula,
++    p_token: sessao.token,
++  });
++}
++
++/* ------------------------------------------------------------------ */
++/* Cadastro por link                                                   */
++/* ------------------------------------------------------------------ */
++
++export interface CadastroPendentePayload {
++  nome: string;
++  cpf: string | null;
++  telefone: string;
++  email: string | null;
++  data_nascimento: string | null;
++  faixa: string | null;
++  responsavel_nome: string | null;
++  responsavel_cpf: string | null;
++  responsavel_telefone: string | null;
++  responsavel_email: string | null;
++  assinatura_nome: string;
++}
++
++export async function enviarCadastroPendente(p: CadastroPendentePayload): Promise<string> {
++  const { data, error } = await dbFase4.rpc("enviar_cadastro_pendente", {
++    p_nome: p.nome,
++    p_telefone: p.telefone,
++    p_termo_texto: TERMO_TEXTO,
++    p_termo_aceito: true,
++    p_assinatura_nome: p.assinatura_nome,
++    p_cpf: p.cpf,
++    p_email: p.email,
++    p_data_nascimento: p.data_nascimento,
++    p_faixa: p.faixa,
++    p_responsavel_nome: p.responsavel_nome,
++    p_responsavel_cpf: p.responsavel_cpf,
++    p_responsavel_telefone: p.responsavel_telefone,
++    p_responsavel_email: p.responsavel_email,
++    p_termo_versao: TERMO_VERSAO,
++  });
++  if (error) throw rpcError(error);
++  return data as string;
++}
++
++/* ------------------------------------------------------------------ */
++/* Impressão do termo (HTML imprimível — sem dependência de PDF)       */
++/*                                                                     */
++/* Decisão: em vez de adicionar uma lib pesada de PDF, o termo abre   */
++/* numa janela de impressão com HTML próprio. No navegador, "Salvar   */
++/* como PDF" gera o PDF; "Imprimir" imprime em papel. O documento     */
++/* guardado no banco é o texto (snapshot); o HTML é só apresentação.  */
++/* ------------------------------------------------------------------ */
++
++export interface TermoImpressao {
++  alunoNome: string;
++  textoTermo: string;
++  termoVersao: string;
++  assinaturaNome: string;
++  dataAssinatura: string | null;
++}
++
++export function termoHtmlImprimivel(t: TermoImpressao): string {
++  const esc = (s: string) =>
++    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
++  const dataFmt = t.dataAssinatura
++    ? new Date(t.dataAssinatura).toLocaleString("pt-BR", {
++        day: "2-digit",
++        month: "2-digit",
++        year: "numeric",
++        hour: "2-digit",
++        minute: "2-digit",
++      })
++    : "—";
++  const paragrafos = t.textoTermo
++    .split("\n")
++    .filter((l) => l.trim() !== "")
++    .map((l) => `<p>${esc(l)}</p>`)
++    .join("\n");
++  return `<!DOCTYPE html>
++<html lang="pt-BR">
++<head>
++<meta charset="utf-8">
++<title>Termo de Responsabilidade — ${esc(t.alunoNome)}</title>
++<style>
++  body { font-family: Arial, Helvetica, sans-serif; color: #111; margin: 40px; line-height: 1.55; }
++  header { border-bottom: 3px solid #DC2626; padding-bottom: 12px; margin-bottom: 24px; }
++  header h1 { margin: 0; font-size: 22px; letter-spacing: 1px; }
++  header p { margin: 4px 0 0; color: #555; font-size: 13px; }
++  .aluno { background: #f5f5f5; border: 1px solid #ddd; padding: 12px 16px; margin-bottom: 20px; font-size: 14px; }
++  .termo p { font-size: 14px; text-align: justify; margin: 0 0 10px; }
++  .termo p:first-child { font-weight: bold; text-align: center; }
++  .assinatura { margin-top: 48px; text-align: center; }
++  .assinatura .linha { border-top: 1px solid #111; width: 320px; margin: 0 auto; padding-top: 6px; font-size: 14px; }
++  .assinatura .data { margin-top: 8px; font-size: 13px; color: #555; }
++  footer { margin-top: 40px; border-top: 1px solid #ddd; padding-top: 10px; font-size: 11px; color: #666; }
++  @media print { body { margin: 20px; } }
++</style>
++</head>
++<body>
++<header>
++  <h1>THOR BJJ CF</h1>
++  <p>Cabo Frio · RJ · Brazilian Jiu-Jitsu · Desde 2009</p>
++</header>
++<div class="aluno"><strong>Aluno(a):</strong> ${esc(t.alunoNome)}<br><strong>Versão do termo:</strong> ${esc(t.termoVersao)}</div>
++<div class="termo">
++${paragrafos}
++</div>
++<div class="assinatura">
++  <div class="linha">${esc(t.assinaturaNome)}</div>
++  <div>Assinatura (nome digitado)</div>
++  <div class="data">Assinado em ${esc(dataFmt)}</div>
++</div>
++<footer>${esc(AVISO_TERMO_REVISAO)}</footer>
++</body>
++</html>`;
++}
++
++/** Abre a versão para impressão do termo (o navegador permite salvar como PDF). */
++export function imprimirTermo(t: TermoImpressao): void {
++  const win = window.open("", "_blank");
++  if (!win) return;
++  win.document.write(termoHtmlImprimivel(t));
++  win.document.close();
++  win.focus();
++  win.print();
++}
+diff --git a/src/routes/portal.tsx b/src/routes/portal.tsx
+new file mode 100644
+index 0000000..94fc478
+--- /dev/null
++++ b/src/routes/portal.tsx
+@@ -0,0 +1,519 @@
++/**
++ * Portal do aluno — página pública (Fase 4, visual moderno).
++ * Rota fora da área autenticada (/portal): o aluno (ou o responsável,
++ * no caso dos kids) entra com matrícula + telefone ou CPF cadastrado.
++ *
++ * Acesso seguro, sem login no Auth e sem senha: a verificação passa
++ * pela função SECURITY DEFINER `portal_verificar`, que cria uma sessão
++ * efêmera de 12h e devolve um token aleatório. O token vive só no React
++ * state desta página — nunca em localStorage, nunca na URL — e os dados
++ * vêm da função `portal_dados`, que só devolve os dados do próprio
++ * aluno. Ao sair (ou fechar a aba), a sessão morre.
++ *
++ * Conteúdo: frequência do mês (checkins da catraca), próxima
++ * mensalidade (transacoes do contrato ativo), Pix copia-e-cola com a
++ * chave de configuracoes_academia, faixa e tempo de treino, WhatsApp
++ * da academia e termo assinado.
++ */
++
++import { createFileRoute, Link } from "@tanstack/react-router";
++import { useEffect, useMemo, useState } from "react";
++import { Button } from "@/components/ui/button";
++import { Input } from "@/components/ui/input";
++import { Label } from "@/components/ui/label";
++import { FaixaBelt } from "@/components/faixa-belt";
++import { TermoDialog, type TermoAssinado } from "@/components/termo-dialog";
++import { fmtBRL, fmtDate } from "@/lib/format";
++import { lojaVitrine, tipoProdutoLabel, type VitrineProduto } from "@/lib/loja";
++import {
++  portalDados,
++  portalEncerrar,
++  portalVerificar,
++  soDigitos,
++  tempoTreinoTexto,
++  type PortalDados,
++  type PortalSessao,
++} from "@/lib/portal";
++import {
++  CalendarDays,
++  Check,
++  CheckCircle2,
++  Copy,
++  FileText,
++  Home,
++  LogOut,
++  MessageCircle,
++  ShoppingBag,
++  Wallet,
++} from "lucide-react";
++import { toast } from "sonner";
++import logo from "@/assets/thor-logo.jpg";
++
++export const Route = createFileRoute("/portal")({
++  component: Portal,
++});
++
++const DIAS_SEMANA = ["D", "S", "T", "Q", "Q", "S", "S"];
++
++function primeiroNome(nome: string) {
++  return nome.trim().split(/\s+/)[0] ?? nome;
++}
++
++/** Link wa.me a partir do WhatsApp cadastrado (aceita com ou sem DDI). */
++function linkWhatsApp(numero: string, nome: string, matricula: number) {
++  const digitos = soDigitos(numero);
++  const comDDI = digitos.length <= 11 ? `55${digitos}` : digitos;
++  const texto = encodeURIComponent(`Olá! Sou ${primeiroNome(nome)}, matrícula ${matricula}.`);
++  return `https://wa.me/${comDDI}?text=${texto}`;
++}
++
++function Portal() {
++  const [matricula, setMatricula] = useState("");
++  const [segredo, setSegredo] = useState("");
++  const [busy, setBusy] = useState(false);
++  const [sessao, setSessao] = useState<PortalSessao | null>(null);
++  const [dados, setDados] = useState<PortalDados | null>(null);
++  const [carregando, setCarregando] = useState(false);
++  const [copiado, setCopiado] = useState(false);
++  const [vitrine, setVitrine] = useState<VitrineProduto[] | null>(null);
++  const [termoAberto, setTermoAberto] = useState(false);
++
++  // Vitrine pública da loja (produtos ativos + preços). Carrega na
++  // abertura da página, sem login: é só leitura, sem compra pelo portal.
++  useEffect(() => {
++    let ativo = true;
++    lojaVitrine()
++      .then((v) => { if (ativo) setVitrine(v); })
++      .catch(() => { if (ativo) setVitrine([]); });
++    return () => { ativo = false; };
++  }, []);
++
++  async function entrar() {
++    const m = Number(matricula);
++    if (!m || m <= 0) return toast.error("Informe sua matrícula (só números)");
++    if (segredo.replace(/\D/g, "").length < 10) {
++      return toast.error("Informe o telefone com DDD ou o CPF cadastrado");
++    }
++    setBusy(true);
++    try {
++      const s = await portalVerificar(m, segredo);
++      setSessao(s);
++      setCarregando(true);
++      const d = await portalDados(s);
++      setDados(d);
++    } catch (e) {
++      toast.error((e as Error).message ?? "Não foi possível entrar");
++    } finally {
++      setBusy(false);
++      setCarregando(false);
++    }
++  }
++
++  async function sair() {
++    if (sessao) {
++      try {
++        await portalEncerrar(sessao);
++      } catch {
++        /* sessão já expirou no banco — só limpa a tela */
++      }
++    }
++    setSessao(null);
++    setDados(null);
++    setSegredo("");
++  }
++
++  async function copiarPix() {
++    if (!dados?.chave_pix) return;
++    try {
++      await navigator.clipboard.writeText(dados.chave_pix);
++      setCopiado(true);
++      setTimeout(() => setCopiado(false), 2000);
++      toast.success("Chave Pix copiada");
++    } catch {
++      toast.error("Não foi possível copiar — copie manualmente");
++    }
++  }
++
++  function rolarPara(id: string) {
++    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
++  }
++
++  const diasTreino = useMemo(
++    () => new Set((dados?.frequencia_mes.datas ?? []).map((d) => d.slice(0, 10))),
++    [dados],
++  );
++
++  const calendario = useMemo(() => {
++    const hoje = new Date();
++    const ano = hoje.getFullYear();
++    const mes = hoje.getMonth();
++    const diasNoMes = new Date(ano, mes + 1, 0).getDate();
++    const primeiroDiaSemana = new Date(ano, mes, 1).getDay();
++    const hojeISO = `${ano}-${String(mes + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
++    const nomeMes = new Date(ano, mes, 1).toLocaleString("pt-BR", { month: "long", year: "numeric" });
++    const dias = Array.from({ length: diasNoMes }).map((_, i) => {
++      const dia = i + 1;
++      const iso = `${ano}-${String(mes + 1).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
++      return {
++        dia,
++        iso,
++        treinou: diasTreino.has(iso),
++        hoje: iso === hojeISO,
++        futuro: iso > hojeISO,
++      };
++    });
++    return { nomeMes: nomeMes.charAt(0).toUpperCase() + nomeMes.slice(1), primeiroDiaSemana, dias };
++  }, [diasTreino]);
++
++  const prox = dados?.proxima_mensalidade ?? null;
++
++  const termoAssinado: TermoAssinado | null =
++    dados?.termo
++      ? {
++          alunoNome: dados.nome,
++          textoTermo: dados.termo.texto_termo,
++          termoVersao: dados.termo.termo_versao,
++          assinaturaNome: dados.termo.assinatura_nome,
++          dataAssinatura: dados.termo.data_assinatura,
++        }
++      : null;
++
++  const logado = !!sessao && !!dados;
++
++  return (
++    <div className="min-h-screen bg-black text-white">
++      {/* Topo fixo estilo app */}
++      <header className="sticky top-0 z-20 border-b border-neutral-800/80 bg-black/90 backdrop-blur">
++        <div className="mx-auto flex h-14 w-full max-w-lg items-center justify-between px-4">
++          <div className="flex items-center gap-2.5">
++            <img src={logo} alt="Thor BJJ CF" className="h-9 w-9 rounded-full object-cover ring-1 ring-red-600" />
++            <div className="leading-tight">
++              <p className="text-sm font-bold tracking-wide">THOR BJJ CF</p>
++              <p className="text-[11px] text-neutral-400">Portal do aluno</p>
++            </div>
++          </div>
++          {logado && (
++            <Button variant="ghost" size="sm" onClick={sair} className="text-neutral-300 hover:text-white">
++              <LogOut className="mr-1 h-4 w-4" /> Sair
++            </Button>
++          )}
++        </div>
++      </header>
++
++      <div id="inicio" className="mx-auto w-full max-w-lg space-y-4 px-4 pb-28 pt-5">
++        {!sessao || !dados ? (
++          <>
++            <div className="pt-2 text-center">
++              <img src={logo} alt="Thor BJJ CF" className="mx-auto h-16 w-16 rounded-full object-cover ring-2 ring-red-600" />
++              <h1 className="mt-3 text-xl font-bold tracking-wide">Bem-vindo ao portal</h1>
++              <p className="mt-1 text-sm text-neutral-400">
++                Acompanhe sua frequência, sua mensalidade e a loja da academia.
++              </p>
++            </div>
++            <div className="rounded-2xl border border-neutral-800 bg-neutral-900 p-5">
++              <h2 className="text-base font-bold">Entrar no portal</h2>
++              <p className="mt-1 text-sm text-neutral-400">
++                Use a sua matrícula e o telefone com DDD (ou o CPF) cadastrado na academia.
++                Para alunos kids, o responsável entra com a matrícula do aluno e o próprio telefone.
++              </p>
++              <div className="mt-5 space-y-4">
++                <div className="space-y-1.5">
++                  <Label htmlFor="portal-matricula" className="text-neutral-300">Matrícula *</Label>
++                  <Input
++                    id="portal-matricula"
++                    value={matricula}
++                    onChange={(e) => setMatricula(e.target.value.replace(/\D/g, ""))}
++                    placeholder="Ex.: 42"
++                    inputMode="numeric"
++                    className="h-12 rounded-xl border-neutral-700 bg-neutral-800 text-white"
++                  />
++                </div>
++                <div className="space-y-1.5">
++                  <Label htmlFor="portal-segredo" className="text-neutral-300">Telefone com DDD ou CPF *</Label>
++                  <Input
++                    id="portal-segredo"
++                    value={segredo}
++                    onChange={(e) => setSegredo(e.target.value)}
++                    placeholder="(22) 99999-9999 ou CPF"
++                    inputMode="numeric"
++                    className="h-12 rounded-xl border-neutral-700 bg-neutral-800 text-white"
++                    onKeyDown={(e) => { if (e.key === "Enter") entrar(); }}
++                  />
++                </div>
++                <Button className="h-12 w-full rounded-xl bg-red-600 text-base text-white hover:bg-red-700" onClick={entrar} disabled={busy}>
++                  {busy ? "Verificando…" : "Entrar"}
++                </Button>
++                <p className="text-center text-xs text-neutral-500">
++                  Sem senha: a verificação usa os dados do seu cadastro. Não compartilhe sua matrícula com outras pessoas.
++                </p>
++              </div>
++            </div>
++            <LojaVitrine produtos={vitrine} />
++          </>
++        ) : carregando ? (
++          <div className="rounded-2xl border border-neutral-800 bg-neutral-900 p-6 text-center text-sm text-neutral-400">
++            Carregando seus dados…
++          </div>
++        ) : (
++          <>
++            {/* Cartão de destaque do aluno */}
++            <section className="overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-900">
++              <div className="h-1.5 bg-red-600" />
++              <div className="p-5">
++                <div className="flex items-center gap-3">
++                  <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-red-600 text-xl font-extrabold text-white">
++                    {primeiroNome(dados.nome).charAt(0).toUpperCase()}
++                  </span>
++                  <div className="min-w-0">
++                    <p className="text-xs uppercase tracking-wider text-neutral-500">Olá,</p>
++                    <p className="truncate text-xl font-bold leading-tight">{dados.nome}</p>
++                    <p className="text-xs text-neutral-400">Matrícula {dados.matricula}</p>
++                  </div>
++                </div>
++
++                <div className="mt-5 flex flex-col items-start gap-1.5">
++                  <FaixaBelt faixa={dados.faixa} graus={dados.graus} size="lg" />
++                  <p className="text-sm text-neutral-400">
++                    Treinando há <strong className="text-white">{tempoTreinoTexto(dados.inicio_treino)}</strong>
++                  </p>
++                </div>
++
++                <div className="mt-5 grid grid-cols-3 divide-x divide-neutral-800 rounded-xl border border-neutral-800 bg-black/40 text-center">
++                  <div className="px-2 py-3">
++                    <p className="text-lg font-extrabold leading-none">{dados.frequencia_mes.treinos}</p>
++                    <p className="mt-1 text-[11px] text-neutral-400">treinos no mês</p>
++                  </div>
++                  <div className="px-2 py-3">
++                    <p className="text-lg font-extrabold leading-none">{dados.frequencia_mes.dias_distintos}</p>
++                    <p className="mt-1 text-[11px] text-neutral-400">dias de treino</p>
++                  </div>
++                  <div className="px-2 py-3">
++                    <p className="truncate text-sm font-bold leading-tight">{dados.plano_ativo ?? "—"}</p>
++                    <p className="mt-1 text-[11px] text-neutral-400">plano atual</p>
++                  </div>
++                </div>
++              </div>
++            </section>
++
++            {/* Ações rápidas */}
++            <section className="grid grid-cols-3 gap-2">
++              {dados.whatsapp_academia && (
++                <a
++                  href={linkWhatsApp(dados.whatsapp_academia, dados.nome, dados.matricula)}
++                  target="_blank"
++                  rel="noreferrer"
++                  className="flex flex-col items-center gap-1.5 rounded-2xl border border-neutral-800 bg-neutral-900 px-2 py-3.5 text-center active:bg-neutral-800"
++                >
++                  <MessageCircle className="h-5 w-5 text-green-500" />
++                  <span className="text-xs font-medium">WhatsApp</span>
++                </a>
++              )}
++              {termoAssinado && (
++                <button
++                  onClick={() => setTermoAberto(true)}
++                  className="flex flex-col items-center gap-1.5 rounded-2xl border border-neutral-800 bg-neutral-900 px-2 py-3.5 text-center active:bg-neutral-800"
++                >
++                  <FileText className="h-5 w-5 text-red-500" />
++                  <span className="text-xs font-medium">Ver termo</span>
++                </button>
++              )}
++              <button
++                onClick={sair}
++                className="flex flex-col items-center gap-1.5 rounded-2xl border border-neutral-800 bg-neutral-900 px-2 py-3.5 text-center active:bg-neutral-800"
++              >
++                <LogOut className="h-5 w-5 text-neutral-400" />
++                <span className="text-xs font-medium">Sair</span>
++              </button>
++            </section>
++
++            {/* Frequência — calendário do mês */}
++            <section id="frequencia" className="scroll-mt-20 rounded-2xl border border-neutral-800 bg-neutral-900 p-5">
++              <div className="flex items-baseline justify-between gap-2">
++                <h3 className="flex items-center gap-2 font-semibold">
++                  <CalendarDays className="h-4 w-4 text-red-500" /> Frequência
++                </h3>
++                <span className="text-xs text-neutral-400">{calendario.nomeMes}</span>
++              </div>
++              <p className="mt-1 text-sm text-neutral-400">
++                <strong className="text-white">{dados.frequencia_mes.treinos}</strong> treinos em{" "}
++                <strong className="text-white">{dados.frequencia_mes.dias_distintos}</strong> dias
++              </p>
++              <div className="mt-4 grid grid-cols-7 gap-1.5 text-center">
++                {DIAS_SEMANA.map((d, i) => (
++                  <span key={i} className="text-[10px] font-semibold uppercase text-neutral-500">{d}</span>
++                ))}
++                {Array.from({ length: calendario.primeiroDiaSemana }).map((_, i) => (
++                  <span key={`vazio-${i}`} />
++                ))}
++                {calendario.dias.map((d) => (
++                  <span
++                    key={d.iso}
++                    title={`${fmtDate(d.iso)}${d.treinou ? " — treinou" : ""}`}
++                    className={[
++                      "flex h-9 items-center justify-center rounded-lg text-xs font-medium",
++                      d.treinou
++                        ? "bg-red-600 text-white"
++                        : d.futuro
++                          ? "text-neutral-600"
++                          : "bg-neutral-800/70 text-neutral-300",
++                      d.hoje ? "ring-2 ring-red-400" : "",
++                    ].join(" ")}
++                  >
++                    {d.dia}
++                  </span>
++                ))}
++              </div>
++              <p className="mt-3 flex items-center gap-3 text-[11px] text-neutral-500">
++                <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm bg-red-600" /> Treinou</span>
++                <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-sm ring-2 ring-red-400" /> Hoje</span>
++                <span className="ml-auto">Registro da catraca</span>
++              </p>
++            </section>
++
++            {/* Financeiro */}
++            <section id="financeiro" className="scroll-mt-20 rounded-2xl border border-neutral-800 bg-neutral-900 p-5">
++              <div className="flex items-center justify-between gap-2">
++                <h3 className="flex items-center gap-2 font-semibold">
++                  <Wallet className="h-4 w-4 text-red-500" /> Próxima mensalidade
++                </h3>
++                {prox && (
++                  <span
++                    className={[
++                      "rounded-full px-2.5 py-1 text-xs font-medium",
++                      prox.atrasada ? "bg-red-600/20 text-red-400" : "bg-green-600/20 text-green-400",
++                    ].join(" ")}
++                  >
++                    {prox.atrasada ? "Em atraso" : "Em dia"}
++                  </span>
++                )}
++              </div>
++
++              {prox ? (
++                <div className="mt-3">
++                  <p className="text-3xl font-extrabold tracking-tight">{fmtBRL(prox.valor)}</p>
++                  <p className="mt-1 text-sm text-neutral-400">
++                    Vencimento <span className="font-medium text-white">{fmtDate(prox.data_vencimento)}</span>
++                    {prox.descricao ? <> · {prox.descricao}</> : null}
++                  </p>
++                  {dados.em_aberto_total > Number(prox.valor) && (
++                    <p className="mt-2 text-xs text-neutral-400">
++                      Total em aberto: {fmtBRL(dados.em_aberto_total)} — procure a recepção para acertar as demais parcelas.
++                    </p>
++                  )}
++                </div>
++              ) : (
++                <p className="mt-3 flex items-center gap-2 text-sm text-neutral-300">
++                  <CheckCircle2 className="h-5 w-5 shrink-0 text-green-500" />
++                  Nenhuma mensalidade pendente. Oss!
++                </p>
++              )}
++
++              {dados.chave_pix ? (
++                <div className="mt-4 rounded-xl border border-neutral-700 bg-neutral-800/70 p-3.5">
++                  <p className="text-xs font-semibold uppercase tracking-wider text-neutral-400">Pagar via Pix</p>
++                  <p className="mt-1.5 break-all font-mono text-sm">{dados.chave_pix}</p>
++                  <Button className="mt-3 h-11 w-full rounded-xl bg-red-600 text-white hover:bg-red-700" onClick={copiarPix}>
++                    {copiado ? <Check className="mr-1.5 h-4 w-4" /> : <Copy className="mr-1.5 h-4 w-4" />}
++                    {copiado ? "Chave copiada!" : "Copiar chave Pix"}
++                  </Button>
++                  <p className="mt-2 text-xs text-neutral-500">
++                    Pague e envie o comprovante no WhatsApp da academia. A baixa é feita pela recepção.
++                  </p>
++                </div>
++              ) : (
++                <p className="mt-3 text-xs text-neutral-500">
++                  Chave Pix ainda não configurada pela academia — fale com a recepção para pagar.
++                </p>
++              )}
++            </section>
++
++            <LojaVitrine produtos={vitrine} />
++          </>
++        )}
++
++        <p className="pt-1 text-center text-xs text-neutral-500">
++          Thor BJJ CF · Cabo Frio - RJ · Brazilian Jiu-Jitsu · Desde 2009
++          {" · "}
++          <Link to="/cadastro" className="font-medium text-red-400 underline">Ainda não é aluno? Faça seu cadastro</Link>
++        </p>
++      </div>
++
++      {/* Navegação inferior estilo app (só depois do login) */}
++      {logado && (
++        <nav className="fixed bottom-0 left-1/2 z-20 w-full max-w-lg -translate-x-1/2 border-t border-neutral-800 bg-neutral-950/95 backdrop-blur">
++          <div className="grid grid-cols-4">
++            <button onClick={() => rolarPara("inicio")} className="flex flex-col items-center gap-0.5 py-2.5 text-neutral-300 active:text-white">
++              <Home className="h-5 w-5" />
++              <span className="text-[11px]">Início</span>
++            </button>
++            <button onClick={() => rolarPara("frequencia")} className="flex flex-col items-center gap-0.5 py-2.5 text-neutral-300 active:text-white">
++              <CalendarDays className="h-5 w-5" />
++              <span className="text-[11px]">Frequência</span>
++            </button>
++            <button onClick={() => rolarPara("financeiro")} className="flex flex-col items-center gap-0.5 py-2.5 text-neutral-300 active:text-white">
++              <Wallet className="h-5 w-5" />
++              <span className="text-[11px]">Financeiro</span>
++            </button>
++            <button onClick={() => rolarPara("loja")} className="flex flex-col items-center gap-0.5 py-2.5 text-neutral-300 active:text-white">
++              <ShoppingBag className="h-5 w-5" />
++              <span className="text-[11px]">Loja</span>
++            </button>
++          </div>
++        </nav>
++      )}
++
++      <TermoDialog open={termoAberto} onOpenChange={setTermoAberto} termo={termoAssinado} />
++    </div>
++  );
++}
++
++/**
++ * Vitrine da loja da academia (Fase 4, item 8) — só leitura.
++ * Mostra os produtos ativos com preços e os tamanhos em estoque.
++ * NÃO há compra pelo portal nesta fase: a compra é na recepção.
++ * Se a loja ainda não tiver produtos (ou a função falhar), a seção
++ * simplesmente não aparece — o portal continua funcionando.
++ */
++function LojaVitrine({ produtos }: { produtos: VitrineProduto[] | null }) {
++  if (!produtos || produtos.length === 0) return null;
++  return (
++    <div id="loja" className="scroll-mt-20">
++      <div className="mb-2 flex items-baseline justify-between px-1">
++        <h3 className="flex items-center gap-2 font-semibold">
++          <ShoppingBag className="h-4 w-4 text-red-500" /> Loja da academia
++        </h3>
++        <span className="text-xs text-neutral-400">Compre na recepção</span>
++      </div>
++      <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1">
++        {produtos.map((p) => (
++          <article
++            key={p.id}
++            className="flex w-[220px] shrink-0 snap-start flex-col justify-between rounded-2xl border border-neutral-800 bg-neutral-900 p-4"
++          >
++            <div>
++              <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-500">
++                {tipoProdutoLabel(p.tipo)}
++              </p>
++              <p className="mt-1 font-bold leading-snug">{p.nome}</p>
++              {p.tamanhos.length > 0 ? (
++                <div className="mt-2.5 flex flex-wrap gap-1.5">
++                  {p.tamanhos.map((t) => (
++                    <span key={t.tamanho} className="rounded-full border border-neutral-700 bg-neutral-800 px-2 py-0.5 text-[11px] text-neutral-300">
++                      {t.tamanho}
++                    </span>
++                  ))}
++                </div>
++              ) : (
++                <p className="mt-2.5 text-xs text-neutral-500">Tamanho único</p>
++              )}
++            </div>
++            <p className="mt-4 text-xl font-extrabold text-red-400">{fmtBRL(p.preco)}</p>
++          </article>
++        ))}
++      </div>
++      <p className="mt-2 px-1 text-xs text-neutral-500">
++        Preços e disponibilidade sujeitos a confirmação na recepção — a compra é feita presencialmente.
++      </p>
++    </div>
++  );
++}
+diff --git a/supabase/migrations/20261211180000_portal_moderno.sql b/supabase/migrations/20261211180000_portal_moderno.sql
+new file mode 100644
+index 0000000..ec886fb
+--- /dev/null
++++ b/supabase/migrations/20261211180000_portal_moderno.sql
+@@ -0,0 +1,124 @@
++-- Portal moderno: portal_dados passa a devolver também o WhatsApp da
++-- academia (configuracoes_academia.whatsapp) e o termo assinado mais
++-- recente do aluno (termo_assinaturas), para as ações rápidas do portal.
++-- Não muda nenhuma regra de acesso: a função continua SECURITY DEFINER
++-- e só devolve dados do próprio aluno da sessão.
++-- O search_path inclui 'extensions' porque a função usa digest() do
++-- pgcrypto, que no Supabase vive no schema extensions.
++
++CREATE OR REPLACE FUNCTION public.portal_dados(p_matricula integer, p_token text)
++RETURNS jsonb
++LANGUAGE plpgsql
++SECURITY DEFINER
++SET search_path TO 'public', 'extensions'
++AS $$
++DECLARE
++  v_sessao record;
++  v_aluno record;
++  v_freq_mes integer;
++  v_dias_mes integer;
++  v_datas_mes text[];
++  v_prox record;
++  v_em_aberto numeric;
++  v_chave_pix text;
++  v_whatsapp text;
++  v_termo record;
++  v_plano text;
++  v_inicio date;
++BEGIN
++  IF p_matricula IS NULL OR p_token IS NULL OR btrim(p_token) = '' THEN
++    RAISE EXCEPTION 'Sessão expirada. Entre novamente.';
++  END IF;
++
++  SELECT s.id INTO v_sessao
++    FROM public.portal_sessoes s
++   WHERE s.matricula = p_matricula
++     AND s.token_hash = encode(digest(p_token, 'sha256'), 'hex')
++     AND s.expires_at > now();
++
++  IF v_sessao.id IS NULL THEN
++    RAISE EXCEPTION 'Sessão expirada. Entre novamente.';
++  END IF;
++
++  UPDATE public.portal_sessoes SET last_used_at = now() WHERE id = v_sessao.id;
++
++  SELECT a.id, a.nome, a.faixa, a.graus, a.matricula, a.created_at,
++         (SELECT MIN(c.data_inicio) FROM public.contratos c WHERE c.id_aluno = a.id) AS inicio_treino,
++         (SELECT p.nome FROM public.contratos c
++           JOIN public.planos p ON p.id = c.id_plano
++          WHERE c.id_aluno = a.id AND c.status = 'ativo'
++          ORDER BY c.data_inicio DESC LIMIT 1) AS plano_ativo
++    INTO v_aluno
++    FROM public.alunos a
++   WHERE a.matricula = p_matricula;
++
++  IF v_aluno.id IS NULL THEN
++    RAISE EXCEPTION 'Sessão expirada. Entre novamente.';
++  END IF;
++
++  SELECT count(*), count(DISTINCT data_hora::date),
++         COALESCE(array_agg(DISTINCT (data_hora::date)::text ORDER BY (data_hora::date)::text), '{}')
++    INTO v_freq_mes, v_dias_mes, v_datas_mes
++    FROM public.checkins
++   WHERE id_aluno = v_aluno.id
++     AND date_trunc('month', data_hora) = date_trunc('month', now());
++
++  SELECT t.valor, t.data_vencimento, t.descricao, t.competencia
++    INTO v_prox
++    FROM public.transacoes t
++   WHERE t.id_aluno = v_aluno.id
++     AND t.tipo = 'receita'
++     AND t.status = 'pendente'
++   ORDER BY t.data_vencimento ASC
++   LIMIT 1;
++
++  SELECT COALESCE(sum(valor), 0) INTO v_em_aberto
++    FROM public.transacoes
++   WHERE id_aluno = v_aluno.id
++     AND tipo = 'receita'
++     AND status = 'pendente';
++
++  SELECT chave_pix, whatsapp INTO v_chave_pix, v_whatsapp
++    FROM public.configuracoes_academia WHERE id = 1;
++
++  SELECT ta.texto_termo, ta.termo_versao, ta.assinatura_nome, ta.data_assinatura
++    INTO v_termo
++    FROM public.termo_assinaturas ta
++   WHERE ta.id_aluno = v_aluno.id
++   ORDER BY ta.data_assinatura DESC NULLS LAST, ta.created_at DESC
++   LIMIT 1;
++
++  v_inicio := COALESCE(v_aluno.inicio_treino, v_aluno.created_at::date);
++  v_plano := v_aluno.plano_ativo;
++
++  RETURN jsonb_build_object(
++    'nome', v_aluno.nome,
++    'matricula', v_aluno.matricula,
++    'faixa', v_aluno.faixa,
++    'graus', v_aluno.graus,
++    'plano_ativo', v_plano,
++    'inicio_treino', v_inicio,
++    'frequencia_mes', jsonb_build_object(
++      'treinos', COALESCE(v_freq_mes, 0),
++      'dias_distintos', COALESCE(v_dias_mes, 0),
++      'datas', COALESCE(to_jsonb(v_datas_mes), '[]'::jsonb)
++    ),
++    'proxima_mensalidade', CASE WHEN v_prox.valor IS NULL THEN NULL ELSE jsonb_build_object(
++      'valor', v_prox.valor,
++      'data_vencimento', v_prox.data_vencimento,
++      'descricao', v_prox.descricao,
++      'competencia', v_prox.competencia,
++      'atrasada', v_prox.data_vencimento < CURRENT_DATE
++    ) END,
++    'em_aberto_total', v_em_aberto,
++    'chave_pix', v_chave_pix,
++    'whatsapp_academia', v_whatsapp,
++    'termo', CASE WHEN v_termo.texto_termo IS NULL THEN NULL ELSE jsonb_build_object(
++      'texto_termo', v_termo.texto_termo,
++      'termo_versao', v_termo.termo_versao,
++      'assinatura_nome', v_termo.assinatura_nome,
++      'data_assinatura', v_termo.data_assinatura
++    ) END
++  );
++END;
++$$;

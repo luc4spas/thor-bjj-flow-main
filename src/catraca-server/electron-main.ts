@@ -17,12 +17,15 @@ const targetConfigPath = path.join(userDataDir, 'config.json');
 process.env.APP_CONFIG_PATH = targetConfigPath;
 
 try {
+  fs.mkdirSync(userDataDir, { recursive: true });
   // Se ainda não existir config.json no diretório userData, tenta copiar do app root / resources
   if (!fs.existsSync(targetConfigPath)) {
     const candidateConfigs = [
       path.join(process.cwd(), 'config.json'),
       path.join(process.resourcesPath, 'config.json'),
+      path.join(process.resourcesPath, 'app.asar', 'config.json'),
       path.join(__dirname, '..', 'config.json'),
+      path.join(__dirname, '..', '..', 'config.json'),
       path.join(__dirname, 'config.json')
     ];
     for (const cand of candidateConfigs) {

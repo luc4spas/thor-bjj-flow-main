@@ -27,6 +27,7 @@ export type Database = {
           endereco_rua: string | null
           endereco_uf: string | null
           faixa: string
+          foto_url: string | null
           graus: number
           id: string
           id_responsavel: string | null
@@ -47,6 +48,7 @@ export type Database = {
           endereco_rua?: string | null
           endereco_uf?: string | null
           faixa?: string
+          foto_url?: string | null
           graus?: number
           id?: string
           id_responsavel?: string | null
@@ -67,6 +69,7 @@ export type Database = {
           endereco_rua?: string | null
           endereco_uf?: string | null
           faixa?: string
+          foto_url?: string | null
           graus?: number
           id?: string
           id_responsavel?: string | null
@@ -86,6 +89,68 @@ export type Database = {
           {
             foreignKeyName: "alunos_titular_id_fkey"
             columns: ["titular_id"]
+            isOneToOne: false
+            referencedRelation: "alunos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      aulas_experimentais: {
+        Row: {
+          created_at: string
+          data_nascimento: string | null
+          dia_preferido: string | null
+          dia_reagendado: string | null
+          horario_preferido: string | null
+          horario_reagendado: string | null
+          id: string
+          id_aluno: string | null
+          mensagem: string | null
+          nome: string
+          status: string
+          telefone: string
+          turma_interesse: string
+          email: string | null
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          data_nascimento?: string | null
+          dia_preferido?: string | null
+          dia_reagendado?: string | null
+          horario_preferido?: string | null
+          horario_reagendado?: string | null
+          id?: string
+          id_aluno?: string | null
+          mensagem?: string | null
+          nome: string
+          status?: string
+          telefone: string
+          turma_interesse?: string
+          email?: string | null
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          data_nascimento?: string | null
+          dia_preferido?: string | null
+          dia_reagendado?: string | null
+          horario_preferido?: string | null
+          horario_reagendado?: string | null
+          id?: string
+          id_aluno?: string | null
+          mensagem?: string | null
+          nome?: string
+          status?: string
+          telefone?: string
+          turma_interesse?: string
+          email?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "aulas_experimentais_id_aluno_fkey"
+            columns: ["id_aluno"]
             isOneToOne: false
             referencedRelation: "alunos"
             referencedColumns: ["id"]
@@ -127,39 +192,104 @@ export type Database = {
           },
         ]
       }
+      configuracoes_academia: {
+        Row: {
+          chave_pix: string | null
+          id: number
+          nome_academia: string
+          updated_at: string
+          whatsapp: string | null
+        }
+        Insert: {
+          chave_pix?: string | null
+          id?: number
+          nome_academia?: string
+          updated_at?: string
+          whatsapp?: string | null
+        }
+        Update: {
+          chave_pix?: string | null
+          id?: number
+          nome_academia?: string
+          updated_at?: string
+          whatsapp?: string | null
+        }
+        Relationships: []
+      }
+      contatos_retencao: {
+        Row: {
+          canal: string
+          created_at: string
+          criado_por: string | null
+          id: string
+          id_aluno: string
+          observacao: string | null
+        }
+        Insert: {
+          canal?: string
+          created_at?: string
+          criado_por?: string | null
+          id?: string
+          id_aluno: string
+          observacao?: string | null
+        }
+        Update: {
+          canal?: string
+          created_at?: string
+          criado_por?: string | null
+          id?: string
+          id_aluno?: string
+          observacao?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "contatos_retencao_id_aluno_fkey"
+            columns: ["id_aluno"]
+            isOneToOne: false
+            referencedRelation: "alunos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       contratos: {
         Row: {
           created_at: string
+          data_cancelamento: string | null
           data_fim: string
           data_inicio: string
           dia_vencimento: number
           id: string
           id_aluno: string
           id_plano: string
+          renovacao_automatica: boolean
           status: Database["public"]["Enums"]["contrato_status"]
           titular_contrato_id: string | null
           valor_total: number
         }
         Insert: {
           created_at?: string
+          data_cancelamento?: string | null
           data_fim: string
           data_inicio: string
           dia_vencimento: number
           id?: string
           id_aluno: string
           id_plano: string
+          renovacao_automatica?: boolean
           status?: Database["public"]["Enums"]["contrato_status"]
           titular_contrato_id?: string | null
           valor_total: number
         }
         Update: {
           created_at?: string
+          data_cancelamento?: string | null
           data_fim?: string
           data_inicio?: string
           dia_vencimento?: number
           id?: string
           id_aluno?: string
           id_plano?: string
+          renovacao_automatica?: boolean
           status?: Database["public"]["Enums"]["contrato_status"]
           titular_contrato_id?: string | null
           valor_total?: number
@@ -214,6 +344,7 @@ export type Database = {
       }
       planos: {
         Row: {
+          ativo: boolean
           cobranca: Database["public"]["Enums"]["plano_cobranca"]
           created_at: string
           duracao_meses: number
@@ -224,6 +355,7 @@ export type Database = {
           valor_padrao: number
         }
         Insert: {
+          ativo?: boolean
           cobranca?: Database["public"]["Enums"]["plano_cobranca"]
           created_at?: string
           duracao_meses: number
@@ -234,6 +366,7 @@ export type Database = {
           valor_padrao: number
         }
         Update: {
+          ativo?: boolean
           cobranca?: Database["public"]["Enums"]["plano_cobranca"]
           created_at?: string
           duracao_meses?: number
@@ -275,6 +408,7 @@ export type Database = {
       transacoes: {
         Row: {
           categoria: string
+          competencia: string | null
           created_at: string
           data_pagamento: string | null
           data_vencimento: string
@@ -289,6 +423,7 @@ export type Database = {
         }
         Insert: {
           categoria: string
+          competencia?: string | null
           created_at?: string
           data_pagamento?: string | null
           data_vencimento: string
@@ -305,6 +440,7 @@ export type Database = {
         }
         Update: {
           categoria?: string
+          competencia?: string | null
           created_at?: string
           data_pagamento?: string | null
           data_vencimento?: string
@@ -349,6 +485,27 @@ export type Database = {
         Returns: boolean
       }
       is_admin_or_owner: { Args: { _user_id: string }; Returns: boolean }
+      gerar_mensalidades_proximo_ciclo: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          contratos_processados: number
+          parcelas_geradas: number
+          detalhes: Json
+        }[]
+      }
+      solicitar_aula_experimental: {
+        Args: {
+          p_nome: string
+          p_telefone: string
+          p_email?: string | null
+          p_data_nascimento?: string | null
+          p_turma_interesse?: string
+          p_dia_preferido?: string | null
+          p_horario_preferido?: string | null
+          p_mensagem?: string | null
+        }
+        Returns: string
+      }
     }
     Enums: {
       app_role: "owner" | "admin" | "instructor"

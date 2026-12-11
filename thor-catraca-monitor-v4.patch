@@ -1,0 +1,709 @@
+diff --git a/package.json b/package.json
+index 554710f..6a9186b 100644
+--- a/package.json
++++ b/package.json
+@@ -13,7 +13,8 @@
+     "preview": "vite preview",
+     "lint": "eslint .",
+     "format": "prettier --write .",
+-    "catraca": "npx tsx src/catraca-server/electron-main.ts",
++    "catraca": "esbuild src/catraca-server/electron-main.ts --bundle --platform=node --format=cjs --target=node18 --external:electron --outfile=catraca-build/electron-main.cjs && electron catraca-build/electron-main.cjs",
++    "catraca:server": "npx tsx src/catraca-server/index.ts",
+     "build:electron": "esbuild src/catraca-server/electron-main.ts --bundle --platform=node --format=cjs --target=node18 --external:electron --outfile=catraca-build/electron-main.cjs && electron-builder --win"
+   },
+   "build": {
+diff --git a/src/catraca-server/db.ts b/src/catraca-server/db.ts
+index 2cfd20f..93d579e 100644
+--- a/src/catraca-server/db.ts
++++ b/src/catraca-server/db.ts
+@@ -7,54 +7,81 @@ import { WebSocket as WSWebSocket } from "ws";
+ 
+ dotenv.config();
+ 
+-let supabaseUrl = process.env.VITE_SUPABASE_URL || "";
+-let supabaseAnonKey = process.env.VITE_SUPABASE_ANON_KEY || "";
++// Lê a configuração no momento da chamada (não no carregamento do módulo).
++// Antes, o db.ts lia o config.json na importação, antes do electron-main
++// definir APP_CONFIG_PATH e copiar o config.json — por isso, no app
++// empacotado, o Supabase ficava nulo mesmo com o config.json no projeto,
++// e a configuração salva via /config sumia a cada rebuild (era salva em
++// win-unpacked/config.json, pasta substituída pelo build novo).
++function loadConfig(): { url: string; key: string } {
++  let url = process.env.VITE_SUPABASE_URL || "";
++  let key = process.env.VITE_SUPABASE_ANON_KEY || "";
+ 
+-// Tenta ler o config.json local ou do diretório de dados do app
+-const configPath = process.env.APP_CONFIG_PATH || path.join(process.cwd(), "config.json");
+-if (fs.existsSync(configPath)) {
+-  try {
+-    const localConfig = JSON.parse(fs.readFileSync(configPath, "utf8"));
+-    if (localConfig.VITE_SUPABASE_URL) supabaseUrl = localConfig.VITE_SUPABASE_URL;
+-    if (localConfig.VITE_SUPABASE_ANON_KEY) supabaseAnonKey = localConfig.VITE_SUPABASE_ANON_KEY;
+-  } catch (e) {
+-    console.error("Erro ao ler config.json:", e);
+-  }
+-}
++  const candidates = [
++    process.env.APP_CONFIG_PATH,
++    path.join(process.cwd(), "config.json"),
++    // No app empacotado: catraca-build fica em resources/app.asar/catraca-build
++    path.join(__dirname, "..", "config.json"),
++    path.join(__dirname, "..", "..", "config.json"),
++    (process as any).resourcesPath ? path.join((process as any).resourcesPath, "config.json") : "",
++    (process as any).resourcesPath ? path.join((process as any).resourcesPath, "app.asar", "config.json") : "",
++  ].filter(Boolean) as string[];
+ 
+-if (!supabaseUrl || !supabaseAnonKey) {
+-  console.warn("Faltando variáveis do Supabase. Configure via interface web ou .env");
++  for (const p of candidates) {
++    try {
++      if (!fs.existsSync(p)) continue;
++      const localConfig = JSON.parse(fs.readFileSync(p, "utf8"));
++      if (localConfig.VITE_SUPABASE_URL) url = localConfig.VITE_SUPABASE_URL;
++      if (localConfig.VITE_SUPABASE_ANON_KEY) key = localConfig.VITE_SUPABASE_ANON_KEY;
++      if (url && key) break;
++    } catch (e) {
++      // ignora arquivo inválido e tenta o próximo
++    }
++  }
++  return { url, key };
+ }
+ 
+ let supabaseClient: any = null;
+-if (supabaseUrl && supabaseAnonKey) {
++
++export function getSupabase(): any | null {
++  if (supabaseClient) return supabaseClient;
++  const { url, key } = loadConfig();
++  if (!url || !key) {
++    console.warn("Faltando variáveis do Supabase. Configure via interface web ou .env");
++    return null;
++  }
+   try {
+-    new URL(supabaseUrl);
++    new URL(url);
+     if (!globalThis.WebSocket) {
+       globalThis.WebSocket = WSWebSocket as any;
+     }
+-    
+-    supabaseClient = createClient<Database>(supabaseUrl, supabaseAnonKey, {
++    supabaseClient = createClient<Database>(url, key, {
+       auth: {
+         persistSession: false
+       }
+     });
+   } catch (err: any) {
+     console.error("Erro ao inicializar Supabase. Verifique a URL e a Anon Key no config.json:", err.message);
++    return null;
+   }
++  return supabaseClient;
+ }
+ 
+-export const supabase = supabaseClient;
++// Compatibilidade: avaliado no carregamento, pode ser null no app empacotado.
++// O código novo deve usar getSupabase(), que lê o config na hora da chamada.
++export const supabase = getSupabase();
+ 
+ export async function loginSupabase(email: string, password: string) {
+-  if (!supabase) throw new Error("Supabase não inicializado. Verifique a URL e a Chave Pública (Anon Key).");
+-  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
++  const client = getSupabase();
++  if (!client) throw new Error("Supabase não inicializado. Verifique a URL e a Chave Pública (Anon Key).");
++  const { data, error } = await client.auth.signInWithPassword({ email, password });
+   if (error) throw error;
+   return data;
+ }
+ 
+ export async function insertCheckin(enrollid: number, time: string) {
+-  if (!supabase) {
++  const client = getSupabase();
++  if (!client) {
+     console.log(`[DRY RUN] Received checkin for enrollid: ${enrollid} at ${time}. Supabase client not initialized.`);
+     return;
+   }
+@@ -62,7 +89,7 @@ export async function insertCheckin(enrollid: number, time: string) {
+   console.log(`Received checkin for enrollid: ${enrollid} at ${time}`);
+ 
+   // Fetch the aluno id using matricula (which maps to enrollid)
+-  const { data: aluno, error: err } = await supabase
++  const { data: aluno, error: err } = await client
+     .from('alunos')
+     .select('id')
+     .eq('matricula', String(enrollid)) // the column might be string or int, so we can cast to string if needed, wait Supabase will convert automatically. Let's pass enrollid as is
+@@ -74,7 +101,7 @@ export async function insertCheckin(enrollid: number, time: string) {
+     return;
+   }
+ 
+-  const { error } = await supabase
++  const { error } = await client
+     .from("checkins")
+     .insert({
+       id_aluno: aluno.id,
+@@ -89,4 +116,3 @@ export async function insertCheckin(enrollid: number, time: string) {
+     console.log("Checkin inserted successfully for", aluno.id);
+   }
+ }
+-
+diff --git a/src/catraca-server/electron-main.ts b/src/catraca-server/electron-main.ts
+index 596a93b..14a6fb9 100644
+--- a/src/catraca-server/electron-main.ts
++++ b/src/catraca-server/electron-main.ts
+@@ -17,12 +17,15 @@ const targetConfigPath = path.join(userDataDir, 'config.json');
+ process.env.APP_CONFIG_PATH = targetConfigPath;
+ 
+ try {
++  fs.mkdirSync(userDataDir, { recursive: true });
+   // Se ainda não existir config.json no diretório userData, tenta copiar do app root / resources
+   if (!fs.existsSync(targetConfigPath)) {
+     const candidateConfigs = [
+       path.join(process.cwd(), 'config.json'),
+       path.join(process.resourcesPath, 'config.json'),
++      path.join(process.resourcesPath, 'app.asar', 'config.json'),
+       path.join(__dirname, '..', 'config.json'),
++      path.join(__dirname, '..', '..', 'config.json'),
+       path.join(__dirname, 'config.json')
+     ];
+     for (const cand of candidateConfigs) {
+diff --git a/src/catraca-server/index.ts b/src/catraca-server/index.ts
+index d661020..5627560 100644
+--- a/src/catraca-server/index.ts
++++ b/src/catraca-server/index.ts
+@@ -25,7 +25,13 @@ const wss = new WebSocketServer({ server });
+ let activeDevice: WebSocket | null = null;
+ let deviceIp: string | null = null;
+ 
+-const configPath = process.env.APP_CONFIG_PATH || path.join(process.cwd(), "config.json");
++// Caminho lido na hora da requisição, não no carregamento do módulo:
++// APP_CONFIG_PATH só é definido pelo electron-main depois do import,
++// e é o userData (%APPDATA%/Thor BJJ Catraca/config.json) — sobrevive ao rebuild,
++// ao contrário de win-unpacked/config.json, que o build novo substitui.
++function getConfigPath() {
++  return process.env.APP_CONFIG_PATH || path.join(process.cwd(), "config.json");
++}
+ 
+ // HTTP API Endpoints for frontend (Vite)
+ app.get("/api/catraca/status", (req, res) => {
+@@ -99,9 +105,9 @@ app.get("/api/sys/ip", (req, res) => {
+ 
+ app.get("/api/sys/config", (req, res) => {
+   let conf = { VITE_SUPABASE_URL: "", VITE_SUPABASE_ANON_KEY: "" };
+-  if (fs.existsSync(configPath)) {
++  if (fs.existsSync(getConfigPath())) {
+     try {
+-      conf = JSON.parse(fs.readFileSync(configPath, "utf8"));
++      conf = JSON.parse(fs.readFileSync(getConfigPath(), "utf8"));
+     } catch (e) {}
+   }
+   res.json(conf);
+@@ -110,7 +116,7 @@ app.get("/api/sys/config", (req, res) => {
+ app.post("/api/sys/config", (req, res) => {
+   const { VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY } = req.body;
+   try {
+-    fs.writeFileSync(configPath, JSON.stringify({ VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY }, null, 2));
++    fs.writeFileSync(getConfigPath(), JSON.stringify({ VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY }, null, 2));
+     res.json({ success: true });
+     // Note: requires restart to apply in db.ts since it's loaded once, but for simplicity we just save it.
+   } catch (e: any) {
+@@ -134,7 +140,7 @@ app.get("/api/sys/alunos", async (req, res) => {
+   
+   try {
+     const db = await import("./db.js");
+-    const { data, error } = await db.supabase
++    const { data, error } = await db.getSupabase()!
+       .from('alunos')
+       .select('id, nome, matricula')
+       .ilike('nome', `%${search}%`)
+@@ -600,13 +606,13 @@ app.post("/api/catraca/sync", async (req, res) => {
+ 
+   try {
+     const db = await import("./db.js");
+-    const { data: alunos, error: errAlunos } = await db.supabase
++    const { data: alunos, error: errAlunos } = await db.getSupabase()!
+       .from("alunos")
+       .select("id, nome, cpf, matricula");
+       
+     if (errAlunos) throw errAlunos;
+     
+-    const { data: transacoes, error: errTrans } = await db.supabase
++    const { data: transacoes, error: errTrans } = await db.getSupabase()!
+       .from("transacoes")
+       .select("id_aluno, status, data_vencimento, tipo");
+       
+@@ -671,19 +677,160 @@ app.post("/api/catraca/sync", async (req, res) => {
+ app.get("/api/sys/debug-alunos", async (req, res) => {
+   try {
+     const db = await import("./db.js");
+-    const { data, error } = await db.supabase.from("alunos").select("id, nome, cpf, matricula");
++    const { data, error } = await db.getSupabase()!.from("alunos").select("id, nome, cpf, matricula");
+     res.json({ data, error });
+   } catch (e: any) {
+     res.status(500).json({ error: e.message });
+   }
+ });
+ 
++// Monitor ao vivo (usado pela tela localhost:3001/monitor)
++// Lê os check-ins do Supabase — o servidor local só repassa o que já está no banco,
++// por isso funciona no PC do servidor sem depender do deploy da web.
++app.get("/api/monitor/feed", async (req, res) => {
++  try {
++    const db = await import("./db.js");
++    if (!db.getSupabase()) {
++      return res.json({ ok: false, error: "Supabase não inicializado", checkins: [], entradasHoje: 0, dentroAgora: 0, ultimo: null, ultimoEmAtraso: false });
++    }
++    const hoje = new Date().toISOString().slice(0, 10);
++    const { data, error } = await db.getSupabase()!
++      .from("checkins")
++      .select("id, data_hora, origem, observacao, id_aluno, alunos(nome, faixa, matricula)")
++      .order("data_hora", { ascending: false })
++      .limit(50);
++    if (error) throw error;
++    const lista: any[] = data || [];
++    const hojeLista = lista.filter((c: any) => String(c.data_hora).slice(0, 10) === hoje);
++    const dentroAgora = new Set(hojeLista.map((c: any) => c.id_aluno)).size;
++    const ultimo = lista[0] || null;
++    let ultimoEmAtraso = false;
++    if (ultimo) {
++      const { data: pend } = await db.getSupabase()!
++        .from("transacoes")
++        .select("id")
++        .eq("id_aluno", ultimo.id_aluno)
++        .eq("tipo", "receita")
++        .eq("status", "pendente")
++        .lt("data_vencimento", hoje)
++        .limit(1);
++      ultimoEmAtraso = (pend || []).length > 0;
++    }
++    res.json({ ok: true, checkins: lista, entradasHoje: hojeLista.length, dentroAgora, ultimo, ultimoEmAtraso });
++  } catch (e: any) {
++    res.status(500).json({ ok: false, error: e.message, checkins: [], entradasHoje: 0, dentroAgora: 0, ultimo: null, ultimoEmAtraso: false });
++  }
++});
++
++// Tela de monitoramento ao vivo do servidor local: http://localhost:3001/monitor
++// Pode ficar aberta em tela cheia na TV / portaria do PC do servidor.
++app.get("/monitor", (req, res) => {
++  const html = `
++<!DOCTYPE html>
++<html lang="pt-BR">
++<head>
++    <meta charset="UTF-8">
++    <meta name="viewport" content="width=device-width, initial-scale=1.0">
++    <title>Monitor da Catraca - Thor BJJ Flow</title>
++    <script src="https://cdn.tailwindcss.com"></script>
++    <style>body { background-color: #f3f4f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }</style>
++</head>
++<body class="p-4 md:p-8">
++    <div class="max-w-6xl mx-auto space-y-6">
++        <div class="flex flex-wrap items-center justify-between gap-3">
++            <div>
++                <h1 class="text-2xl font-bold text-gray-800">Monitoramento ao Vivo</h1>
++                <p class="text-gray-500 text-sm">Quem entrou, quando entrou e se está em dia. Atualiza sozinho a cada acesso.</p>
++            </div>
++            <div class="flex gap-2">
++                <button onclick="toggleFull()" class="bg-white border px-4 py-2 rounded-md text-sm font-medium">Tela cheia (TV / portaria)</button>
++                <button onclick="liberar()" class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-md text-sm font-medium">Liberar Acesso Manual</button>
++            </div>
++        </div>
++
++        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
++            <div class="bg-white p-4 rounded-xl border"><p class="text-xs uppercase text-gray-500">Catraca</p><p id="k-status" class="text-2xl font-bold mt-1">—</p><p class="text-xs text-gray-500">IP 10.0.0.4 · porta 3001</p></div>
++            <div class="bg-white p-4 rounded-xl border"><p class="text-xs uppercase text-gray-500">Entradas hoje</p><p id="k-hoje" class="text-2xl font-bold mt-1">0</p><p class="text-xs text-gray-500">passagens registradas hoje</p></div>
++            <div class="bg-white p-4 rounded-xl border"><p class="text-xs uppercase text-gray-500">Dentro agora</p><p id="k-dentro" class="text-2xl font-bold mt-1">0</p><p class="text-xs text-gray-500">alunos distintos que entraram hoje</p></div>
++            <div class="bg-white p-4 rounded-xl border"><p class="text-xs uppercase text-gray-500">Última entrada</p><p id="k-ultima" class="text-2xl font-bold mt-1">--:--</p><p id="k-ultima-nome" class="text-xs text-gray-500 truncate">Nenhum acesso ainda</p></div>
++        </div>
++
++        <div class="grid gap-6 lg:grid-cols-5">
++            <div class="lg:col-span-2 bg-white p-6 rounded-xl border">
++                <h2 class="text-lg font-semibold text-gray-800">Último que entrou</h2>
++                <p class="text-sm text-gray-500 mb-4">Confirme o rosto com o nome na tela do computador.</p>
++                <div id="ultimo"></div>
++            </div>
++            <div class="lg:col-span-3 bg-white rounded-xl border overflow-hidden">
++                <div class="p-4 border-b flex flex-wrap items-center justify-between gap-3">
++                    <h2 class="text-lg font-semibold text-gray-800">Feed de Passagens</h2>
++                    <input id="busca" onkeyup="render()" placeholder="Buscar por nome..." class="border rounded-md px-3 py-2 text-sm w-full sm:w-64">
++                </div>
++                <div id="feed" class="divide-y max-h-[480px] overflow-y-auto"></div>
++            </div>
++        </div>
++        <p class="text-xs text-gray-400 text-center">Servidor local Thor BJJ Flow · dados do Supabase · sem foto de cadastro ainda — a confirmação é por nome, faixa e matrícula.</p>
++    </div>
++
++    <script>
++        var dados = null;
++        function hora(s) { try { return new Date(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch (e) { return s; } }
++        function nome(c) { return (c.alunos && c.alunos.nome) ? c.alunos.nome : 'Aluno Desconhecido'; }
++        function toggleFull() { if (!document.fullscreenElement) { document.documentElement.requestFullscreen(); } else { document.exitFullscreen(); } }
++        function liberar() {
++            fetch('/api/catraca/open', { method: 'POST' }).then(function(r) { return r.json(); }).then(function(d) { alert(d.message || 'Comando enviado'); }).catch(function() { alert('Erro ao comunicar com a catraca.'); });
++        }
++        function carregar() {
++            fetch('/api/monitor/feed').then(function(r) { return r.json(); }).then(function(d) { dados = d; render(); }).catch(function() {});
++            fetch('/api/catraca/status').then(function(r) { return r.json(); }).then(function(d) {
++                document.getElementById('k-status').textContent = d.connected ? 'Online' : 'Offline';
++            }).catch(function() {});
++        }
++        function render() {
++            if (!dados) return;
++            document.getElementById('k-hoje').textContent = dados.entradasHoje || 0;
++            document.getElementById('k-dentro').textContent = dados.dentroAgora || 0;
++            var u = dados.ultimo;
++            var ultDiv = document.getElementById('ultimo');
++            if (!u) {
++                document.getElementById('k-ultima').textContent = '--:--';
++                document.getElementById('k-ultima-nome').textContent = 'Nenhum acesso ainda';
++                ultDiv.innerHTML = '<p class="text-sm text-gray-500 text-center py-8">Nenhum acesso registrado ainda.</p>';
++            } else {
++                document.getElementById('k-ultima').textContent = hora(u.data_hora).slice(0, 5);
++                document.getElementById('k-ultima-nome').textContent = nome(u);
++                var faixa = (u.alunos && u.alunos.faixa) ? u.alunos.faixa : '—';
++                var mat = (u.alunos && u.alunos.matricula) ? ' · Matrícula ' + u.alunos.matricula : '';
++                var badge = dados.ultimoEmAtraso
++                    ? '<span class="px-3 py-1 bg-red-100 text-red-700 rounded-full text-sm font-medium">Em atraso</span>'
++                    : '<span class="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-medium">Em dia</span>';
++                ultDiv.innerHTML = '<div class="flex items-center gap-4"><div class="h-20 w-20 shrink-0 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-700 font-bold text-3xl">' + (nome(u)[0] || '?') + '</div><div class="min-w-0"><p class="text-2xl font-bold leading-tight">' + nome(u) + '</p><p class="text-sm text-gray-500">Faixa ' + faixa + mat + '</p><p class="text-lg font-mono font-semibold mt-1">' + hora(u.data_hora) + '</p></div></div><div class="flex flex-wrap gap-2 mt-4"><span class="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-medium">Liberado</span>' + badge + '</div>';
++            }
++            var q = (document.getElementById('busca').value || '').trim().toLowerCase();
++            var lista = (dados.checkins || []).filter(function(c) { return !q || nome(c).toLowerCase().indexOf(q) !== -1; });
++            var feed = document.getElementById('feed');
++            if (lista.length === 0) { feed.innerHTML = '<p class="text-sm text-gray-500 text-center py-8">Nenhum acesso encontrado.</p>'; return; }
++            var html = '';
++            lista.forEach(function(c) {
++                var f = (c.alunos && c.alunos.faixa) ? 'Faixa ' + c.alunos.faixa : 'Catraca Local';
++                html += '<div class="flex items-center justify-between p-4 gap-3"><div class="flex items-center gap-4 min-w-0"><div class="h-10 w-10 shrink-0 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-700 font-bold">' + (nome(c)[0] || '?') + '</div><div class="min-w-0"><p class="font-semibold text-gray-900">' + nome(c) + '</p><p class="text-xs text-gray-500">Liberado · ' + f + '</p></div></div><div class="text-sm text-gray-500 font-mono shrink-0">' + hora(c.data_hora) + '</div></div>';
++            });
++            feed.innerHTML = html;
++        }
++        carregar();
++        setInterval(carregar, 3000);
++    </script>
++</body>
++</html>`;
++  res.send(html);
++});
++
+ // Sync Loop com Supabase
+ function startSyncLoop() {
+   setInterval(async () => {
+     try {
+       const db = await import("./db.js");
+-      const { data: alunos, error } = await db.supabase
++      const { data: alunos, error } = await db.getSupabase()!
+         .from("alunos")
+         .select("id, nome, cpf, matricula");
+         
+diff --git a/src/routes/app.catraca.tsx b/src/routes/app.catraca.tsx
+index 6038bcd..1502318 100644
+--- a/src/routes/app.catraca.tsx
++++ b/src/routes/app.catraca.tsx
+@@ -1,12 +1,12 @@
+ import { createFileRoute } from "@tanstack/react-router";
+ import { ProtectedRoute } from "@/components/protected-route";
+-import { useQuery } from "@tanstack/react-query";
++import { useQuery, useQueryClient } from "@tanstack/react-query";
+ import { supabase } from "@/integrations/supabase/client";
+ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+ import { Button } from "@/components/ui/button";
+ import { toast } from "sonner";
+-import { Activity, DoorOpen, HardDrive, Wifi, WifiOff, Users, Settings, UserPlus, Search, Camera, RefreshCcw } from "lucide-react";
+-import { useEffect, useState } from "react";
++import { Activity, DoorOpen, HardDrive, Wifi, WifiOff, Users, Settings, UserPlus, Search, Camera, RefreshCcw, Clock, UserCheck, AlertTriangle, Maximize, LogIn } from "lucide-react";
++import { useEffect, useMemo, useState } from "react";
+ import { Input } from "@/components/ui/input";
+ 
+ export const Route = createFileRoute("/app/catraca")({
+@@ -43,6 +43,10 @@ function CatracaDashboard() {
+     return () => clearInterval(interval);
+   }, []);
+ 
++  const qc = useQueryClient();
++  const [filtroFeed, setFiltroFeed] = useState("");
++  const [isFullscreen, setIsFullscreen] = useState(false);
++
+   // Fetch recent checkins
+   const { data: checkins, refetch } = useQuery({
+     queryKey: ["catraca-checkins"],
+@@ -51,14 +55,74 @@ function CatracaDashboard() {
+         .from("checkins")
+         .select(`
+           id, data_hora, origem, observacao, id_aluno,
+-          alunos ( nome )
++          alunos ( nome, faixa, matricula )
+         `)
+         .order("data_hora", { ascending: false })
+-        .limit(20);
++        .limit(50);
++      if (error) throw error;
++      return data ?? [];
++    },
++  });
++
++  // Entradas de hoje (para os contadores do monitor)
++  const hojeISO = new Date().toISOString().slice(0, 10);
++  const { data: checkinsHoje } = useQuery({
++    queryKey: ["catraca-checkins-hoje", hojeISO],
++    queryFn: async () => {
++      const { data, error } = await supabase
++        .from("checkins")
++        .select("id, id_aluno, data_hora")
++        .gte("data_hora", `${hojeISO}T00:00:00`)
++        .lte("data_hora", `${hojeISO}T23:59:59`)
++        .order("data_hora", { ascending: false })
++        .limit(500);
++      if (error) throw error;
++      return data ?? [];
++    },
++  });
++
++  const ultimoCheckin: any = (checkins ?? [])[0] ?? null;
++  const ultimoAlunoId: string | undefined = ultimoCheckin?.id_aluno;
++
++  // Status financeiro do último aluno que entrou (em dia / em atraso)
++  const { data: financeiroUltimo } = useQuery({
++    queryKey: ["catraca-financeiro-ultimo", ultimoAlunoId],
++    enabled: !!ultimoAlunoId,
++    queryFn: async () => {
++      const { data, error } = await supabase
++        .from("transacoes")
++        .select("id")
++        .eq("id_aluno", ultimoAlunoId!)
++        .eq("tipo", "receita")
++        .eq("status", "pendente")
++        .lt("data_vencimento", hojeISO)
++        .limit(1);
+       if (error) throw error;
+       return data ?? [];
+     },
+   });
++  const ultimoEmAtraso = (financeiroUltimo ?? []).length > 0;
++
++  const entradasHoje = checkinsHoje?.length ?? 0;
++  const dentroAgora = useMemo(
++    () => new Set((checkinsHoje ?? []).map((c: any) => c.id_aluno)).size,
++    [checkinsHoje],
++  );
++  const feedFiltrado = useMemo(() => {
++    const q = filtroFeed.trim().toLowerCase();
++    if (!q) return checkins ?? [];
++    return (checkins ?? []).filter((c: any) =>
++      String((c.alunos as any)?.nome ?? "").toLowerCase().includes(q),
++    );
++  }, [checkins, filtroFeed]);
++
++  const toggleFullscreen = () => {
++    if (!document.fullscreenElement) {
++      document.documentElement.requestFullscreen?.().then(() => setIsFullscreen(true)).catch(() => {});
++    } else {
++      document.exitFullscreen?.().then(() => setIsFullscreen(false)).catch(() => {});
++    }
++  };
+ 
+   // Subscribe to real-time checkins
+   useEffect(() => {
+@@ -69,12 +133,13 @@ function CatracaDashboard() {
+         { event: "INSERT", schema: "public", table: "checkins" },
+         () => {
+           refetch();
++          qc.invalidateQueries({ queryKey: ["catraca-checkins-hoje"] });
+           toast.success("Novo acesso registrado!");
+         }
+       )
+       .subscribe();
+     return () => { supabase.removeChannel(channel); };
+-  }, [refetch]);
++  }, [refetch, qc]);
+ 
+   const handleOpenDoor = async () => {
+     try {
+@@ -246,52 +311,156 @@ function CatracaDashboard() {
+       <div className="flex-1 overflow-auto p-6 bg-gray-50/50">
+         
+         {activeTab === "monitor" && (
+-          <div className="max-w-4xl space-y-6">
+-            <div className="flex items-center justify-between">
++          <div className="max-w-6xl space-y-6">
++            <div className="flex flex-wrap items-center justify-between gap-3">
+               <div>
+                 <h1 className="text-2xl font-bold tracking-tight">Monitoramento ao Vivo</h1>
+-                <p className="text-muted-foreground text-sm">Acessos registrados e validados pelo sistema.</p>
++                <p className="text-muted-foreground text-sm">Quem entrou, quando entrou e se está em dia. Atualiza sozinho a cada acesso.</p>
++              </div>
++              <div className="flex gap-2">
++                <Button onClick={toggleFullscreen} variant="outline" className="gap-2">
++                  <Maximize className="h-4 w-4" />
++                  {isFullscreen ? "Sair da tela cheia" : "Tela cheia (TV / portaria)"}
++                </Button>
++                <Button onClick={handleOpenDoor} className="gap-2 bg-green-600 hover:bg-green-700">
++                  <DoorOpen className="h-4 w-4" />
++                  Liberar Acesso Manual
++                </Button>
+               </div>
+-              <Button onClick={handleOpenDoor} className="gap-2 bg-green-600 hover:bg-green-700">
+-                <DoorOpen className="h-4 w-4" />
+-                Liberar Acesso Manual
+-              </Button>
+             </div>
+ 
+-            <Card className="shadow-sm">
+-              <CardHeader className="pb-3 border-b bg-muted/10">
+-                <CardTitle className="text-lg font-medium flex items-center gap-2">
+-                  <Activity className="h-5 w-5 text-primary" />
+-                  Feed de Passagens
+-                </CardTitle>
+-              </CardHeader>
+-              <CardContent className="p-0">
+-                <div className="divide-y">
+-                  {checkins?.length === 0 && (
+-                    <p className="text-sm text-muted-foreground text-center py-8">Nenhum acesso hoje.</p>
+-                  )}
+-                  {checkins?.map((c) => (
+-                    <div key={c.id} className="flex items-center justify-between p-4 hover:bg-muted/50 transition-colors">
++            {/* Contadores */}
++            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
++              <Card>
++                <CardContent className="p-4">
++                  <p className="text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-2">
++                    {deviceStatus ? <Wifi className="h-4 w-4 text-green-500" /> : <WifiOff className="h-4 w-4 text-red-500" />}
++                    Catraca
++                  </p>
++                  <p className="mt-1 text-2xl font-bold">{deviceStatus ? "Online" : "Offline"}</p>
++                  <p className="text-xs text-muted-foreground">IP 10.0.0.4 · porta 3001</p>
++                </CardContent>
++              </Card>
++              <Card>
++                <CardContent className="p-4">
++                  <p className="text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-2"><LogIn className="h-4 w-4" /> Entradas hoje</p>
++                  <p className="mt-1 text-2xl font-bold">{entradasHoje}</p>
++                  <p className="text-xs text-muted-foreground">passagens registradas hoje</p>
++                </CardContent>
++              </Card>
++              <Card>
++                <CardContent className="p-4">
++                  <p className="text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-2"><UserCheck className="h-4 w-4" /> Dentro agora</p>
++                  <p className="mt-1 text-2xl font-bold">{dentroAgora}</p>
++                  <p className="text-xs text-muted-foreground">alunos distintos que entraram hoje</p>
++                </CardContent>
++              </Card>
++              <Card>
++                <CardContent className="p-4">
++                  <p className="text-xs uppercase tracking-wider text-muted-foreground flex items-center gap-2"><Clock className="h-4 w-4" /> Última entrada</p>
++                  <p className="mt-1 text-2xl font-bold">
++                    {ultimoCheckin ? new Date(ultimoCheckin.data_hora).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "--:--"}
++                  </p>
++                  <p className="text-xs text-muted-foreground truncate">{(ultimoCheckin?.alunos as any)?.nome ?? "Nenhum acesso ainda"}</p>
++                </CardContent>
++              </Card>
++            </div>
++
++            <div className="grid gap-6 lg:grid-cols-5">
++              {/* Último que entrou — confirmação rosto + nome */}
++              <Card className={`lg:col-span-2 shadow-sm ${ultimoCheckin ? (ultimoEmAtraso ? "border-red-300" : "border-green-300") : ""}`}>
++                <CardHeader className="pb-3 border-b bg-muted/10">
++                  <CardTitle className="text-lg font-medium flex items-center gap-2">
++                    <UserCheck className="h-5 w-5 text-primary" />
++                    Último que entrou
++                  </CardTitle>
++                  <CardDescription>Confirme o rosto com o nome na tela do computador.</CardDescription>
++                </CardHeader>
++                <CardContent className="p-6">
++                  {!ultimoCheckin ? (
++                    <p className="text-sm text-muted-foreground text-center py-8">Nenhum acesso registrado ainda.</p>
++                  ) : (
++                    <div className="space-y-4">
+                       <div className="flex items-center gap-4">
+-                        <div className="h-10 w-10 bg-primary/10 rounded-full flex items-center justify-center text-primary font-bold">
+-                          {((c.alunos as any)?.nome?.[0]) || "?"}
++                        <div className="h-20 w-20 shrink-0 bg-primary/10 rounded-full flex items-center justify-center text-primary font-bold text-3xl">
++                          {((ultimoCheckin.alunos as any)?.nome?.[0]) || "?"}
+                         </div>
+-                        <div>
+-                          <p className="font-semibold text-gray-900">{(c.alunos as any)?.nome || "Aluno Desconhecido"}</p>
+-                          <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
+-                            <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded-full font-medium">Liberado</span>
+-                            <span>Catraca Local</span>
+-                          </div>
++                        <div className="min-w-0">
++                          <p className="text-2xl font-bold leading-tight truncate">{(ultimoCheckin.alunos as any)?.nome || "Aluno Desconhecido"}</p>
++                          <p className="text-sm text-muted-foreground">
++                            Faixa {(ultimoCheckin.alunos as any)?.faixa ?? "—"}
++                            {(ultimoCheckin.alunos as any)?.matricula ? ` · Matrícula ${(ultimoCheckin.alunos as any).matricula}` : ""}
++                          </p>
++                          <p className="text-lg font-mono font-semibold mt-1">
++                            {new Date(ultimoCheckin.data_hora).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
++                          </p>
+                         </div>
+                       </div>
+-                      <div className="text-sm text-gray-500 font-medium font-mono">
+-                        {new Date(c.data_hora).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
++                      <div className="flex flex-wrap gap-2">
++                        <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-medium">Liberado</span>
++                        <span className="px-3 py-1 bg-muted rounded-full text-sm font-medium">{ultimoCheckin.origem === "catraca" ? "Catraca facial" : ultimoCheckin.origem}</span>
++                        {ultimoEmAtraso ? (
++                          <span className="px-3 py-1 bg-red-100 text-red-700 rounded-full text-sm font-medium flex items-center gap-1"><AlertTriangle className="h-4 w-4" /> Em atraso</span>
++                        ) : (
++                          <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-medium">Em dia</span>
++                        )}
+                       </div>
++                      <p className="text-xs text-muted-foreground">
++                        Sem foto de cadastro ainda no sistema — a foto do aluno vai aparecer aqui quando o cadastro com foto for salvo. Por enquanto a confirmação é pelo nome, faixa e matrícula.
++                      </p>
+                     </div>
+-                  ))}
+-                </div>
+-              </CardContent>
+-            </Card>
++                  )}
++                </CardContent>
++              </Card>
++
++              {/* Feed ao vivo */}
++              <Card className="lg:col-span-3 shadow-sm">
++                <CardHeader className="pb-3 border-b bg-muted/10">
++                  <div className="flex flex-wrap items-center justify-between gap-3">
++                    <CardTitle className="text-lg font-medium flex items-center gap-2">
++                      <Activity className="h-5 w-5 text-primary" />
++                      Feed de Passagens
++                    </CardTitle>
++                    <div className="relative w-full sm:w-64">
++                      <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
++                      <Input
++                        placeholder="Buscar por nome..."
++                        value={filtroFeed}
++                        onChange={(e) => setFiltroFeed(e.target.value)}
++                        className="pl-9"
++                      />
++                    </div>
++                  </div>
++                </CardHeader>
++                <CardContent className="p-0">
++                  <div className="divide-y max-h-[480px] overflow-y-auto">
++                    {feedFiltrado.length === 0 && (
++                      <p className="text-sm text-muted-foreground text-center py-8">Nenhum acesso encontrado.</p>
++                    )}
++                    {feedFiltrado.map((c: any) => (
++                      <div key={c.id} className="flex items-center justify-between p-4 hover:bg-muted/50 transition-colors gap-3">
++                        <div className="flex items-center gap-4 min-w-0">
++                          <div className="h-10 w-10 shrink-0 bg-primary/10 rounded-full flex items-center justify-center text-primary font-bold">
++                            {((c.alunos as any)?.nome?.[0]) || "?"}
++                          </div>
++                          <div className="min-w-0">
++                            <p className="font-semibold text-gray-900 truncate">{(c.alunos as any)?.nome || "Aluno Desconhecido"}</p>
++                            <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
++                              <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded-full font-medium">Liberado</span>
++                              <span>{(c.alunos as any)?.faixa ? `Faixa ${(c.alunos as any).faixa}` : "Catraca Local"}</span>
++                              {c.observacao ? <span className="truncate">· {c.observacao}</span> : null}
++                            </div>
++                          </div>
++                        </div>
++                        <div className="text-sm text-gray-500 font-medium font-mono shrink-0">
++                          {new Date(c.data_hora).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
++                        </div>
++                      </div>
++                    ))}
++                  </div>
++                </CardContent>
++              </Card>
++            </div>
+           </div>
+         )}
+ 

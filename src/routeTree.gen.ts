@@ -11,16 +11,25 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as CadastroRouteImport } from './routes/cadastro'
+import { Route as ExperimentalRouteImport } from './routes/experimental'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as PortalRouteImport } from './routes/portal'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppAlunosRouteImport } from './routes/app.alunos'
+import { Route as AppCadastrosRouteImport } from './routes/app.cadastros'
 import { Route as AppCatracaRouteImport } from './routes/app.catraca'
 import { Route as AppConfiguracoesRouteImport } from './routes/app.configuracoes'
+import { Route as AppContratosRouteImport } from './routes/app.contratos'
 import { Route as AppDashboardRouteImport } from './routes/app.dashboard'
+import { Route as AppExperimentaisRouteImport } from './routes/app.experimentais'
 import { Route as AppFinanceiroRouteImport } from './routes/app.financeiro'
 import { Route as AppFrequenciaRouteImport } from './routes/app.frequencia'
+import { Route as AppGraduacaoRouteImport } from './routes/app.graduacao'
+import { Route as AppLojaRouteImport } from './routes/app.loja'
 import { Route as AppRelatoriosRouteImport } from './routes/app.relatorios'
+import { Route as AppTurmasRouteImport } from './routes/app.turmas'
 import { Route as AppUsuariosRouteImport } from './routes/app.usuarios'
 import { Route as ApiPublicCatracaRouteImport } from './routes/api/public/catraca'
 
@@ -34,9 +43,24 @@ const AppRoute = AppRouteImport.update({
   path: '/app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CadastroRoute = CadastroRouteImport.update({
+  id: '/cadastro',
+  path: '/cadastro',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ExperimentalRoute = ExperimentalRouteImport.update({
+  id: '/experimental',
+  path: '/experimental',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PortalRoute = PortalRouteImport.update({
+  id: '/portal',
+  path: '/portal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -54,6 +78,11 @@ const AppAlunosRoute = AppAlunosRouteImport.update({
   path: '/alunos',
   getParentRoute: () => AppRoute,
 } as any)
+const AppCadastrosRoute = AppCadastrosRouteImport.update({
+  id: '/cadastros',
+  path: '/cadastros',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppCatracaRoute = AppCatracaRouteImport.update({
   id: '/catraca',
   path: '/catraca',
@@ -64,9 +93,19 @@ const AppConfiguracoesRoute = AppConfiguracoesRouteImport.update({
   path: '/configuracoes',
   getParentRoute: () => AppRoute,
 } as any)
+const AppContratosRoute = AppContratosRouteImport.update({
+  id: '/contratos',
+  path: '/contratos',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppDashboardRoute = AppDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppExperimentaisRoute = AppExperimentaisRouteImport.update({
+  id: '/experimentais',
+  path: '/experimentais',
   getParentRoute: () => AppRoute,
 } as any)
 const AppFinanceiroRoute = AppFinanceiroRouteImport.update({
@@ -79,9 +118,24 @@ const AppFrequenciaRoute = AppFrequenciaRouteImport.update({
   path: '/frequencia',
   getParentRoute: () => AppRoute,
 } as any)
+const AppGraduacaoRoute = AppGraduacaoRouteImport.update({
+  id: '/graduacao',
+  path: '/graduacao',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLojaRoute = AppLojaRouteImport.update({
+  id: '/loja',
+  path: '/loja',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppRelatoriosRoute = AppRelatoriosRouteImport.update({
   id: '/relatorios',
   path: '/relatorios',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTurmasRoute = AppTurmasRouteImport.update({
+  id: '/turmas',
+  path: '/turmas',
   getParentRoute: () => AppRoute,
 } as any)
 const AppUsuariosRoute = AppUsuariosRouteImport.update({
@@ -98,30 +152,48 @@ const ApiPublicCatracaRoute = ApiPublicCatracaRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
+  '/cadastro': typeof CadastroRoute
+  '/experimental': typeof ExperimentalRoute
   '/login': typeof LoginRoute
+  '/portal': typeof PortalRoute
   '/reset-password': typeof ResetPasswordRoute
   '/app/alunos': typeof AppAlunosRoute
+  '/app/cadastros': typeof AppCadastrosRoute
   '/app/catraca': typeof AppCatracaRoute
   '/app/configuracoes': typeof AppConfiguracoesRoute
+  '/app/contratos': typeof AppContratosRoute
   '/app/dashboard': typeof AppDashboardRoute
+  '/app/experimentais': typeof AppExperimentaisRoute
   '/app/financeiro': typeof AppFinanceiroRoute
   '/app/frequencia': typeof AppFrequenciaRoute
+  '/app/graduacao': typeof AppGraduacaoRoute
+  '/app/loja': typeof AppLojaRoute
   '/app/relatorios': typeof AppRelatoriosRoute
+  '/app/turmas': typeof AppTurmasRoute
   '/app/usuarios': typeof AppUsuariosRoute
   '/app/': typeof AppIndexRoute
   '/api/public/catraca': typeof ApiPublicCatracaRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/cadastro': typeof CadastroRoute
+  '/experimental': typeof ExperimentalRoute
   '/login': typeof LoginRoute
+  '/portal': typeof PortalRoute
   '/reset-password': typeof ResetPasswordRoute
   '/app/alunos': typeof AppAlunosRoute
+  '/app/cadastros': typeof AppCadastrosRoute
   '/app/catraca': typeof AppCatracaRoute
   '/app/configuracoes': typeof AppConfiguracoesRoute
+  '/app/contratos': typeof AppContratosRoute
   '/app/dashboard': typeof AppDashboardRoute
+  '/app/experimentais': typeof AppExperimentaisRoute
   '/app/financeiro': typeof AppFinanceiroRoute
   '/app/frequencia': typeof AppFrequenciaRoute
+  '/app/graduacao': typeof AppGraduacaoRoute
+  '/app/loja': typeof AppLojaRoute
   '/app/relatorios': typeof AppRelatoriosRoute
+  '/app/turmas': typeof AppTurmasRoute
   '/app/usuarios': typeof AppUsuariosRoute
   '/app': typeof AppIndexRoute
   '/api/public/catraca': typeof ApiPublicCatracaRoute
@@ -130,15 +202,24 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/app': typeof AppRouteWithChildren
+  '/cadastro': typeof CadastroRoute
+  '/experimental': typeof ExperimentalRoute
   '/login': typeof LoginRoute
+  '/portal': typeof PortalRoute
   '/reset-password': typeof ResetPasswordRoute
   '/app/alunos': typeof AppAlunosRoute
+  '/app/cadastros': typeof AppCadastrosRoute
   '/app/catraca': typeof AppCatracaRoute
   '/app/configuracoes': typeof AppConfiguracoesRoute
+  '/app/contratos': typeof AppContratosRoute
   '/app/dashboard': typeof AppDashboardRoute
+  '/app/experimentais': typeof AppExperimentaisRoute
   '/app/financeiro': typeof AppFinanceiroRoute
   '/app/frequencia': typeof AppFrequenciaRoute
+  '/app/graduacao': typeof AppGraduacaoRoute
+  '/app/loja': typeof AppLojaRoute
   '/app/relatorios': typeof AppRelatoriosRoute
+  '/app/turmas': typeof AppTurmasRoute
   '/app/usuarios': typeof AppUsuariosRoute
   '/app/': typeof AppIndexRoute
   '/api/public/catraca': typeof ApiPublicCatracaRoute
@@ -148,30 +229,48 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/app'
+    | '/cadastro'
+    | '/experimental'
     | '/login'
+    | '/portal'
     | '/reset-password'
     | '/app/alunos'
+    | '/app/cadastros'
     | '/app/catraca'
     | '/app/configuracoes'
+    | '/app/contratos'
     | '/app/dashboard'
+    | '/app/experimentais'
     | '/app/financeiro'
     | '/app/frequencia'
+    | '/app/graduacao'
+    | '/app/loja'
     | '/app/relatorios'
+    | '/app/turmas'
     | '/app/usuarios'
     | '/app/'
     | '/api/public/catraca'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/cadastro'
+    | '/experimental'
     | '/login'
+    | '/portal'
     | '/reset-password'
     | '/app/alunos'
+    | '/app/cadastros'
     | '/app/catraca'
     | '/app/configuracoes'
+    | '/app/contratos'
     | '/app/dashboard'
+    | '/app/experimentais'
     | '/app/financeiro'
     | '/app/frequencia'
+    | '/app/graduacao'
+    | '/app/loja'
     | '/app/relatorios'
+    | '/app/turmas'
     | '/app/usuarios'
     | '/app'
     | '/api/public/catraca'
@@ -179,15 +278,24 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/app'
+    | '/cadastro'
+    | '/experimental'
     | '/login'
+    | '/portal'
     | '/reset-password'
     | '/app/alunos'
+    | '/app/cadastros'
     | '/app/catraca'
     | '/app/configuracoes'
+    | '/app/contratos'
     | '/app/dashboard'
+    | '/app/experimentais'
     | '/app/financeiro'
     | '/app/frequencia'
+    | '/app/graduacao'
+    | '/app/loja'
     | '/app/relatorios'
+    | '/app/turmas'
     | '/app/usuarios'
     | '/app/'
     | '/api/public/catraca'
@@ -196,7 +304,10 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  CadastroRoute: typeof CadastroRoute
+  ExperimentalRoute: typeof ExperimentalRoute
   LoginRoute: typeof LoginRoute
+  PortalRoute: typeof PortalRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   ApiPublicCatracaRoute: typeof ApiPublicCatracaRoute
 }
@@ -217,11 +328,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cadastro': {
+      id: '/cadastro'
+      path: '/cadastro'
+      fullPath: '/cadastro'
+      preLoaderRoute: typeof CadastroRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/experimental': {
+      id: '/experimental'
+      path: '/experimental'
+      fullPath: '/experimental'
+      preLoaderRoute: typeof ExperimentalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/portal': {
+      id: '/portal'
+      path: '/portal'
+      fullPath: '/portal'
+      preLoaderRoute: typeof PortalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -245,6 +377,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAlunosRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/cadastros': {
+      id: '/app/cadastros'
+      path: '/cadastros'
+      fullPath: '/app/cadastros'
+      preLoaderRoute: typeof AppCadastrosRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/catraca': {
       id: '/app/catraca'
       path: '/catraca'
@@ -259,11 +398,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppConfiguracoesRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/contratos': {
+      id: '/app/contratos'
+      path: '/contratos'
+      fullPath: '/app/contratos'
+      preLoaderRoute: typeof AppContratosRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/dashboard': {
       id: '/app/dashboard'
       path: '/dashboard'
       fullPath: '/app/dashboard'
       preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/experimentais': {
+      id: '/app/experimentais'
+      path: '/experimentais'
+      fullPath: '/app/experimentais'
+      preLoaderRoute: typeof AppExperimentaisRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/financeiro': {
@@ -280,11 +433,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppFrequenciaRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/graduacao': {
+      id: '/app/graduacao'
+      path: '/graduacao'
+      fullPath: '/app/graduacao'
+      preLoaderRoute: typeof AppGraduacaoRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/loja': {
+      id: '/app/loja'
+      path: '/loja'
+      fullPath: '/app/loja'
+      preLoaderRoute: typeof AppLojaRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/relatorios': {
       id: '/app/relatorios'
       path: '/relatorios'
       fullPath: '/app/relatorios'
       preLoaderRoute: typeof AppRelatoriosRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/turmas': {
+      id: '/app/turmas'
+      path: '/turmas'
+      fullPath: '/app/turmas'
+      preLoaderRoute: typeof AppTurmasRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/usuarios': {
@@ -306,24 +480,36 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppAlunosRoute: typeof AppAlunosRoute
+  AppCadastrosRoute: typeof AppCadastrosRoute
   AppCatracaRoute: typeof AppCatracaRoute
   AppConfiguracoesRoute: typeof AppConfiguracoesRoute
+  AppContratosRoute: typeof AppContratosRoute
   AppDashboardRoute: typeof AppDashboardRoute
+  AppExperimentaisRoute: typeof AppExperimentaisRoute
   AppFinanceiroRoute: typeof AppFinanceiroRoute
   AppFrequenciaRoute: typeof AppFrequenciaRoute
+  AppGraduacaoRoute: typeof AppGraduacaoRoute
+  AppLojaRoute: typeof AppLojaRoute
   AppRelatoriosRoute: typeof AppRelatoriosRoute
+  AppTurmasRoute: typeof AppTurmasRoute
   AppUsuariosRoute: typeof AppUsuariosRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
   AppAlunosRoute: AppAlunosRoute,
+  AppCadastrosRoute: AppCadastrosRoute,
   AppCatracaRoute: AppCatracaRoute,
   AppConfiguracoesRoute: AppConfiguracoesRoute,
+  AppContratosRoute: AppContratosRoute,
   AppDashboardRoute: AppDashboardRoute,
+  AppExperimentaisRoute: AppExperimentaisRoute,
   AppFinanceiroRoute: AppFinanceiroRoute,
   AppFrequenciaRoute: AppFrequenciaRoute,
+  AppGraduacaoRoute: AppGraduacaoRoute,
+  AppLojaRoute: AppLojaRoute,
   AppRelatoriosRoute: AppRelatoriosRoute,
+  AppTurmasRoute: AppTurmasRoute,
   AppUsuariosRoute: AppUsuariosRoute,
   AppIndexRoute: AppIndexRoute,
 }
@@ -333,7 +519,10 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  CadastroRoute: CadastroRoute,
+  ExperimentalRoute: ExperimentalRoute,
   LoginRoute: LoginRoute,
+  PortalRoute: PortalRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   ApiPublicCatracaRoute: ApiPublicCatracaRoute,
 }

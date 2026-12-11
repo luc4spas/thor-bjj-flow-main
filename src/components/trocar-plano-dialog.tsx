@@ -29,7 +29,7 @@ export function TrocarPlanoDialog({ open, onOpenChange, onSaved, alunoId, alunoN
 
   const { data: planos } = useQuery({
     queryKey: ["planos"],
-    queryFn: async () => (await supabase.from("planos").select("*").order("duracao_meses")).data ?? [],
+    queryFn: async () => (await supabase.from("planos").select("*").eq("ativo", true).order("duracao_meses")).data ?? [],
   });
 
   const { data: contratoAtivo } = useQuery({
@@ -68,7 +68,8 @@ export function TrocarPlanoDialog({ open, onOpenChange, onSaved, alunoId, alunoN
     try {
       if (cancelarAtual && contratoAtivo) {
         const { error } = await supabase.from("contratos")
-          .update({ status: "cancelado" }).eq("id", contratoAtivo.id);
+          .update({ status: "cancelado", data_cancelamento: new Date().toISOString().slice(0, 10) })
+          .eq("id", contratoAtivo.id);
         if (error) throw error;
 
         if (removerPendentes) {
@@ -89,6 +90,9 @@ export function TrocarPlanoDialog({ open, onOpenChange, onSaved, alunoId, alunoN
         valor_total: Number(valorTotal),
         dia_vencimento: Number(diaVenc),
         status: "ativo",
+        // Cobrança recorrente: plano mensal (1 mês) já nasce contínuo —
+        // todo mês gera uma cobrança nova até o cancelamento.
+        renovacao_automatica: (plano?.duracao_meses ?? 1) === 1,
       });
       if (ec) throw ec;
 

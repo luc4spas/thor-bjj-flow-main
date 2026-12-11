@@ -4,10 +4,14 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Plus, Search, MoreHorizontal, Pencil, Trash2, ArrowRightLeft, Camera } from "lucide-react";
+import { Plus, Search, MoreHorizontal, Pencil, Trash2, ArrowRightLeft, Camera, X } from "lucide-react";
 import { useState } from "react";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, fmtTelefone } from "@/lib/format";
+import { Label } from "@/components/ui/label";
+import { TableSkeletonRows, EmptyState } from "@/components/ui-states";
 import { AlunoFormDialog, type AlunoEditPayload } from "@/components/aluno-form-dialog";
+import { AlunoFichaDialog } from "@/components/aluno-ficha-dialog";
+import { FaixaBelt } from "@/components/faixa-belt";
 import { CatracaFacialDialog } from "@/components/catraca-facial-dialog";
 import { TrocarPlanoDialog } from "@/components/trocar-plano-dialog";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -28,6 +32,8 @@ export const Route = createFileRoute("/app/alunos")({
 });
 
 interface AlunoRow extends AlunoEditPayload {
+  matricula?: number | null;
+  foto_url?: string | null;
   status_pagamento: "ok" | "atrasado" | "neutro";
   dependentes: string[];
   titularNome: string | null;
@@ -40,6 +46,7 @@ function Alunos() {
 
   const [openForm, setOpenForm] = useState(false);
   const [editing, setEditing] = useState<AlunoEditPayload | null>(null);
+  const [fichaId, setFichaId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<AlunoRow | null>(null);
   const [trocarPlano, setTrocarPlano] = useState<AlunoRow | null>(null);
   const [facialAluno, setFacialAluno] = useState<AlunoRow | null>(null);
@@ -48,13 +55,14 @@ function Alunos() {
   const [statusF, setStatusF] = useState<"todos" | "ok" | "atrasado" | "neutro">("todos");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+  const [fotosComErro, setFotosComErro] = useState<Set<string>>(new Set());
 
   const { data: alunos, isLoading } = useQuery({
     queryKey: ["alunos-list"],
     queryFn: async (): Promise<AlunoRow[]> => {
       const { data: alunosData, error } = await supabase
         .from("alunos")
-        .select("id,nome,faixa,graus,data_nascimento,telefone,email,cpf,id_responsavel,observacoes,endereco_rua,endereco_numero,endereco_bairro,endereco_cidade,endereco_cep,endereco_uf,titular_id")
+        .select("id,nome,faixa,graus,matricula,data_nascimento,telefone,email,cpf,id_responsavel,observacoes,endereco_rua,endereco_numero,endereco_bairro,endereco_cidade,endereco_cep,endereco_uf,titular_id,foto_url")
         .order("nome");
       if (error) throw error;
 
@@ -89,8 +97,21 @@ function Alunos() {
     },
   });
 
+  const filtrosAtivos = filter !== "" || faixaF !== "todas" || statusF !== "todos";
+  function limparFiltros() {
+    setFilter(""); setFaixaF("todas"); setStatusF("todos"); setPage(1);
+  }
+
   const filtered = (alunos ?? []).filter((a) => {
-    if (filter && !a.nome.toLowerCase().includes(filter.toLowerCase())) return false;
+    if (filter) {
+      const q = filter.toLowerCase();
+      const tel = (a.telefone ?? "").replace(/\D/g, "");
+      const qTel = q.replace(/\D/g, "");
+      const porNome = a.nome.toLowerCase().includes(q);
+      const porTel = qTel !== "" && tel.includes(qTel);
+      const porMatricula = String(a.matricula ?? "").toLowerCase().includes(q);
+      if (!porNome && !porTel && !porMatricula) return false;
+    }
     if (faixaF !== "todas" && a.faixa !== faixaF) return false;
     if (statusF !== "todos" && a.status_pagamento !== statusF) return false;
     return true;
@@ -129,28 +150,44 @@ function Alunos() {
       </header>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
-        <div className="relative md:col-span-2">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input className="pl-9" placeholder="Buscar por nome…"
-            value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }} />
+        <div className="relative space-y-1.5 md:col-span-2">
+          <Label className="text-xs">Buscar aluno</Label>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input className="pl-9" placeholder="Buscar por nome, telefone ou matrícula…"
+              value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }} />
+          </div>
         </div>
-        <Select value={faixaF} onValueChange={(v) => { setFaixaF(v); setPage(1); }}>
-          <SelectTrigger><SelectValue placeholder="Faixa" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todas">Todas as faixas</SelectItem>
-            {faixasDisponiveis.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}
-          </SelectContent>
-        </Select>
-        <Select value={statusF} onValueChange={(v) => { setStatusF(v as typeof statusF); setPage(1); }}>
-          <SelectTrigger><SelectValue placeholder="Status" /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="todos">Todos</SelectItem>
-            <SelectItem value="ok">Em dia</SelectItem>
-            <SelectItem value="atrasado">Atrasados</SelectItem>
-            <SelectItem value="neutro">Sem dados</SelectItem>
-          </SelectContent>
-        </Select>
+        <div className="space-y-1.5">
+          <Label className="text-xs">Faixa</Label>
+          <Select value={faixaF} onValueChange={(v) => { setFaixaF(v); setPage(1); }}>
+            <SelectTrigger><SelectValue placeholder="Faixa" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todas">Todas as faixas</SelectItem>
+              {faixasDisponiveis.map((f) => <SelectItem key={f} value={f}>{f}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label className="text-xs">Situação de pagamento</Label>
+          <Select value={statusF} onValueChange={(v) => { setStatusF(v as typeof statusF); setPage(1); }}>
+            <SelectTrigger><SelectValue placeholder="Situação de pagamento" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos (em dia, atrasados e sem dados)</SelectItem>
+              <SelectItem value="ok">Em dia</SelectItem>
+              <SelectItem value="atrasado">Atrasados</SelectItem>
+              <SelectItem value="neutro">Sem dados</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
+      {filtrosAtivos && (
+        <div>
+          <Button variant="ghost" size="sm" onClick={limparFiltros}>
+            <X className="mr-1 h-3 w-3" /> Limpar filtros
+          </Button>
+        </div>
+      )}
 
       <div className="overflow-hidden rounded-lg border bg-card">
         <div className="w-full overflow-x-auto">
@@ -160,24 +197,48 @@ function Alunos() {
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Nome</th>
               <th className="px-4 py-3">Faixa</th>
-              <th className="px-4 py-3">Graus</th>
               <th className="px-4 py-3">Nascimento</th>
               <th className="px-4 py-3">Telefone</th>
               <th className="px-4 py-3 w-12"></th>
             </tr>
           </thead>
           <tbody>
-            {isLoading && (
-              <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">Carregando…</td></tr>
-            )}
+            {isLoading && <TableSkeletonRows rows={8} cols={6} />}
             {!isLoading && pag.pageItems.length === 0 && (
-              <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">Nenhum aluno encontrado.</td></tr>
+              <tr><td colSpan={6}>
+                <EmptyState
+                  title="Nenhum aluno encontrado."
+                  hint={filtrosAtivos ? "Ajuste ou limpe os filtros para ver mais alunos." : "Cadastre o primeiro aluno com o botão “Novo Aluno”."}
+                  action={filtrosAtivos ? (
+                    <Button variant="outline" size="sm" onClick={limparFiltros}>
+                      <X className="mr-1 h-3 w-3" /> Limpar filtros
+                    </Button>
+                  ) : undefined}
+                />
+              </td></tr>
             )}
             {pag.pageItems.map((a) => (
-              <tr key={a.id} className="border-t border-border hover:bg-muted/30">
-                <td className="px-4 py-3"><StatusDot status={a.status_pagamento} /></td>
+              <tr
+                key={a.id}
+                className="cursor-pointer border-t border-border hover:bg-muted/30"
+                onClick={() => setFichaId(a.id)}
+                title="Clique para abrir a ficha do aluno"
+              >
+                <td className="px-4 py-3"><StatusBadge status={a.status_pagamento} /></td>
                 <td className="px-4 py-3 font-medium">
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {a.foto_url && !fotosComErro.has(a.id) ? (
+                      <img
+                        src={a.foto_url}
+                        alt=""
+                        className="h-8 w-8 shrink-0 rounded-full object-cover"
+                        onError={() => setFotosComErro((s) => new Set(s).add(a.id))}
+                      />
+                    ) : (
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+                        {a.nome.split(" ").map((p) => p[0]).slice(0, 2).join("")}
+                      </span>
+                    )}
                     <span>{a.nome}</span>
                     {a.dependentes.length > 0 && (
                       <span
@@ -197,15 +258,14 @@ function Alunos() {
                     )}
                   </div>
                 </td>
-                <td className="px-4 py-3">{a.faixa}</td>
-                <td className="px-4 py-3">{a.graus}</td>
+                <td className="px-4 py-3"><FaixaBelt faixa={a.faixa} graus={a.graus} /></td>
                 <td className="px-4 py-3">{fmtDate(a.data_nascimento)}</td>
-                <td className="px-4 py-3 text-muted-foreground">{a.telefone ?? "—"}</td>
-                <td className="px-4 py-3 text-right">
+                <td className="px-4 py-3 text-muted-foreground">{fmtTelefone(a.telefone)}</td>
+                <td className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
                   {canManage && (
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-8 w-8">
+                        <Button variant="ghost" size="icon" className="h-8 w-8" title="Mais ações" aria-label={`Mais ações de ${a.nome}`}>
                           <MoreHorizontal className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
@@ -238,6 +298,11 @@ function Alunos() {
         />
       </div>
 
+      <AlunoFichaDialog
+        alunoId={fichaId}
+        open={!!fichaId}
+        onOpenChange={(v) => { if (!v) setFichaId(null); }}
+      />
       <AlunoFormDialog
         open={openForm}
         onOpenChange={(v) => { setOpenForm(v); if (!v) setEditing(null); }}
@@ -269,18 +334,24 @@ function Alunos() {
         alunoId={facialAluno?.id ?? ""}
         alunoNome={facialAluno?.nome ?? ""}
         alunoCpf={facialAluno?.cpf ?? ""}
-        alunoMatricula={facialAluno?.matricula ?? ""}
+        alunoMatricula={facialAluno?.matricula ? String(facialAluno.matricula) : ""}
       />
     </div>
   );
 }
 
-function StatusDot({ status }: { status: AlunoRow["status_pagamento"] }) {
+/** Status com texto junto ao ponto colorido (Fase 1): cor reforça, texto informa. */
+function StatusBadge({ status }: { status: AlunoRow["status_pagamento"] }) {
   const map = {
-    ok: { color: "bg-success", title: "Em dia" },
-    atrasado: { color: "bg-primary", title: "Possui parcela atrasada" },
-    neutro: { color: "bg-muted-foreground/40", title: "Sem dados" },
+    ok: { dot: "bg-success", cls: "bg-success/15 text-success", label: "Em dia" },
+    atrasado: { dot: "bg-primary", cls: "bg-primary/15 text-primary", label: "Em atraso" },
+    neutro: { dot: "bg-muted-foreground/40", cls: "bg-muted text-muted-foreground", label: "Sem dados" },
   } as const;
   const m = map[status];
-  return <span className={["inline-block h-3 w-3 rounded-full shadow", m.color].join(" ")} title={m.title} />;
+  return (
+    <span className={["inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium", m.cls].join(" ")}>
+      <span className={["h-2 w-2 rounded-full", m.dot].join(" ")} />
+      {m.label}
+    </span>
+  );
 }

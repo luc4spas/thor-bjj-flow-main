@@ -116,3 +116,14 @@ a[href*="utm_source=lovable"] {
   height: 0 !important;
   overflow: hidden !important;
 }
+
+/* Responsividade (Fase 4): no celular a navegação é a barra inferior
+   fixa de app.tsx; o conteúdo já reserva espaço para ela (pb-24).
+   Rede de segurança para diálogos sem max-h próprio: nenhum diálogo
+   pode passar de 90% da altura da tela no celular (o teclado virtual
+   não pode empurrar o botão de confirmar para fora do alcance). */
+@media (max-width: 1023px) {
+  [role="dialog"] {
+    max-height: 90dvh;
+  }
+}

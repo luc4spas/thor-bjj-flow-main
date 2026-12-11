@@ -1,0 +1,22 @@
+diff --git a/src/routes/app.cadastros.tsx b/src/routes/app.cadastros.tsx
+index 5c5bc25..839314a 100644
+--- a/src/routes/app.cadastros.tsx
++++ b/src/routes/app.cadastros.tsx
+@@ -223,7 +223,7 @@ function Cadastros() {
+           </thead>
+           <tbody>
+             {isLoading && <TableSkeletonRows rows={5} cols={6} />}
+-            {!isLoading && pag.items.length === 0 && (
++            {!isLoading && pag.pageItems.length === 0 && (
+               <tr>
+                 <td colSpan={6}>
+                   <EmptyState
+@@ -233,7 +233,7 @@ function Cadastros() {
+                 </td>
+               </tr>
+             )}
+-            {pag.items.map((c) => {
++            {pag.pageItems.map((c) => {
+               const idade = idadeEm(c.data_nascimento);
+               return (
+                 <tr key={c.id} className="border-t border-border">
