@@ -1,33 +1,48 @@
-Correcao do build da Netlify (thor-bun-lock-fix-v1).
+Deploy na Cloudflare Workers, correcao do deploy (thor-cloudflare-v2).
 
-O PROBLEMA
-O build de producao da Netlify falhou na instalacao das
-dependencias (log de 11/12 as 18:19):
-  error: lockfile had changes, but lockfile is frozen
-  note: dependencies in package.json changed since bun.lock
-  was saved: vite changed from ^7.3.1 to ^7.3.6
+O QUE ACONTECEU NO ULTIMO BUILD (11/12 as 18:27)
+- O build PASSOU: o bun.lock corrigido funcionou, o vite build
+  completou e o Nitro gerou o servidor.
+- O deploy FALHOU no "npx wrangler deploy": o wrangler tentou
+  empacotar o src/server.ts direto e nao conseguiu resolver os
+  modulos virtuais do TanStack (#tanstack-router-entry,
+  #tanstack-start-entry, tanstack-start-manifest:v etc.).
+  Esses modulos so existem dentro do build do Vite; o wrangler
+  nao pode empacotar o fonte, tem que publicar o resultado do
+  build (.output).
+- Alem disso o build rodou com o preset "netlify", ou seja, a
+  variavel NITRO_PRESET nao estava ativa no build da Cloudflare
+  (ou o vite.config.ts do zip anterior nao foi aplicado).
 
-O package.json pedia vite ^7.3.6, mas o bun.lock ainda estava
-travado no ^7.3.1. A Netlify roda "bun install
---frozen-lockfile", que se recusa a instalar quando o lockfile
-nao bate com o package.json.
-
-O QUE TEM NESTE ZIP
-- bun.lock atualizado com "bun install": vite resolvido para
-  7.3.8 e lockfile normalizado. Verificado aqui:
-  "bun install --frozen-lockfile" passa sem erro e o build
-  local (npm run build) completa.
+O QUE MUDA NESTE ZIP
+- wrangler.jsonc: name "thorbjjcf" (antes "tanstack-start-app",
+  que gerava o aviso de nome diferente), main apontando para
+  ".output/server/index.mjs" (o servidor ja compilado), assets
+  para ".output/public" e no_bundle true. O wrangler passa a
+  publicar o build pronto em vez de tentar recompilar o fonte.
+- vite.config.ts: preset dinamico (o mesmo do zip anterior, vai
+  junto caso ele nao tenha sido aplicado): NITRO_PRESET manda,
+  a Vercel e detectada sozinha, o resto continua "netlify".
 
 COMO APLICAR
-1. Extrair o bun.lock por cima de
-   D:\SISTEMAS\thor-bjj-flow-main (substituindo o antigo).
-2. Commitar e dar push. A Netlify refaz o build sozinha.
-3. Nao precisa mudar comando nenhum no painel da Netlify.
+1. Extrair este zip por cima de D:\SISTEMAS\thor-bjj-flow-main,
+   commitar e dar push.
+2. NO PAINEL DA CLOUDFLARE, no Worker thorbjjcf, conferir as
+   variaveis de ambiente DO BUILD (Settings > Variables, ou na
+   configuracao do build). Tem que ter as tres:
+   NITRO_PRESET = cloudflare-module
+   VITE_SUPABASE_URL = https://pqsylnizvlybtmwzerxl.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY = sb_publishable_zoCVHyB7QPPcTyVmgSgQyQ_xgfxclDg
+   Sem o NITRO_PRESET o build sai com o preset netlify e o
+   .output nem e gerado.
+3. Build command: npm run build
+   Deploy command: npx wrangler deploy
+   (sem mudanca).
+4. O proximo push na main dispara o build e o deploy sozinho.
 
-OBSERVACAO
-- O build desta vez CHEGOU A RODAR (18:19), ou seja, a pausa
-  por creditos nao esta bloqueando o build agora. O unico
-  erro foi o do lockfile.
-- Se o package.json mudar de novo sem atualizar o lockfile,
-  o erro volta. Regra: sempre que mudar uma dependencia,
-  rodar "bun install" e commitar o bun.lock junto.
+TESTADO
+- Build com NITRO_PRESET=cloudflare-module gera .output com
+  server/index.mjs + public, bundle so com o banco novo.
+- "npx wrangler deploy --dry-run" com o wrangler.jsonc novo
+  passa limpo: 173 modulos, 97 arquivos de assets, binding
+  ASSETS presente, sem erro de modulo virtual.
