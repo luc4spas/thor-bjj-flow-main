@@ -1,48 +1,42 @@
-Deploy na Cloudflare Workers, correcao do deploy (thor-cloudflare-v2).
+Deploy na Cloudflare Workers, preset fixo (thor-cloudflare-v3).
 
-O QUE ACONTECEU NO ULTIMO BUILD (11/12 as 18:27)
-- O build PASSOU: o bun.lock corrigido funcionou, o vite build
-  completou e o Nitro gerou o servidor.
-- O deploy FALHOU no "npx wrangler deploy": o wrangler tentou
-  empacotar o src/server.ts direto e nao conseguiu resolver os
-  modulos virtuais do TanStack (#tanstack-router-entry,
-  #tanstack-start-entry, tanstack-start-manifest:v etc.).
-  Esses modulos so existem dentro do build do Vite; o wrangler
-  nao pode empacotar o fonte, tem que publicar o resultado do
-  build (.output).
-- Alem disso o build rodou com o preset "netlify", ou seja, a
-  variavel NITRO_PRESET nao estava ativa no build da Cloudflare
-  (ou o vite.config.ts do zip anterior nao foi aplicado).
+O QUE ACONTECEU NO ULTIMO BUILD (11/12 as 18:35)
+- O deploy passou a procurar o arquivo certo
+  (.output/server/index.mjs), mas ele NAO EXISTIA.
+  Erro: "The entry-point file at .output/server/index.mjs
+  was not found."
+- Causa: o build continuou rodando com o preset "netlify",
+  que gera a saida da Netlify (.netlify/) e nao a .output.
+  Ou seja, a variavel NITRO_PRESET=cloudflare-module nao
+  estava ativa no ambiente de build da Cloudflare.
 
 O QUE MUDA NESTE ZIP
-- wrangler.jsonc: name "thorbjjcf" (antes "tanstack-start-app",
-  que gerava o aviso de nome diferente), main apontando para
-  ".output/server/index.mjs" (o servidor ja compilado), assets
-  para ".output/public" e no_bundle true. O wrangler passa a
-  publicar o build pronto em vez de tentar recompilar o fonte.
-- vite.config.ts: preset dinamico (o mesmo do zip anterior, vai
-  junto caso ele nao tenha sido aplicado): NITRO_PRESET manda,
-  a Vercel e detectada sozinha, o resto continua "netlify".
+- vite.config.ts: preset FIXO em "cloudflare-module", com
+  comentario explicando como voltar para netlify/vercel.
+  O build passa a gerar a .output sozinho, sem depender de
+  nenhuma variavel no painel da Cloudflare.
+- wrangler.jsonc: o mesmo da v2 (name thorbjjcf, main
+  .output/server/index.mjs, assets .output/public,
+  no_bundle true), vai junto caso a v2 nao tenha sido aplicada.
 
 COMO APLICAR
 1. Extrair este zip por cima de D:\SISTEMAS\thor-bjj-flow-main,
    commitar e dar push.
-2. NO PAINEL DA CLOUDFLARE, no Worker thorbjjcf, conferir as
-   variaveis de ambiente DO BUILD (Settings > Variables, ou na
-   configuracao do build). Tem que ter as tres:
-   NITRO_PRESET = cloudflare-module
-   VITE_SUPABASE_URL = https://pqsylnizvlybtmwzerxl.supabase.co
-   VITE_SUPABASE_PUBLISHABLE_KEY = sb_publishable_zoCVHyB7QPPcTyVmgSgQyQ_xgfxclDg
-   Sem o NITRO_PRESET o build sai com o preset netlify e o
-   .output nem e gerado.
-3. Build command: npm run build
+2. Build command: npm run build
    Deploy command: npx wrangler deploy
    (sem mudanca).
+3. ATENCAO: as variaveis do Supabase CONTINUAM obrigatorias
+   nas variaveis de ambiente DO BUILD no painel da Cloudflare:
+   VITE_SUPABASE_URL = https://pqsylnizvlybtmwzerxl.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY = sb_publishable_zoCVHyB7QPPcTyVmgSgQyQ_xgfxclDg
+   Sem elas o build nao falha, mas o site sai apontando para o
+   banco antigo (o .env commitado no repo ainda tem os valores
+   velhos). A variavel NITRO_PRESET nao e mais necessaria.
 4. O proximo push na main dispara o build e o deploy sozinho.
 
 TESTADO
-- Build com NITRO_PRESET=cloudflare-module gera .output com
-  server/index.mjs + public, bundle so com o banco novo.
-- "npx wrangler deploy --dry-run" com o wrangler.jsonc novo
-  passa limpo: 173 modulos, 97 arquivos de assets, binding
-  ASSETS presente, sem erro de modulo virtual.
+- "npm run build" sem nenhuma variavel de ambiente gera
+  .output/server/index.mjs + .output/public, bundle so com
+  o banco novo.
+- "npx wrangler deploy --dry-run" passa limpo: 173 modulos,
+  97 arquivos de assets, binding ASSETS presente.

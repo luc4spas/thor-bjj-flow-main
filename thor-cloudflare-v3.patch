@@ -1,0 +1,31 @@
+diff --git a/vite.config.ts b/vite.config.ts
+index 38fd13d..720be0e 100644
+--- a/vite.config.ts
++++ b/vite.config.ts
+@@ -10,7 +10,11 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+ // @cloudflare/vite-plugin builds from this — wrangler.jsonc main alone is insufficient.
+ export default defineConfig({
+   nitro: {
+-    preset: "netlify",
++    // Deploy atual: Cloudflare Workers. Preset fixo para o build nao
++    // depender de variavel de ambiente no painel (foi o que quebrou
++    // os dois ultimos deploys). Para voltar a Netlify/Vercel, trocar
++    // para "netlify" ou "vercel" aqui.
++    preset: "cloudflare-module",
+   },
+   tanstackStart: {
+     server: { entry: "server" },
+diff --git a/wrangler.jsonc b/wrangler.jsonc
+index ebb5721..2e403d9 100644
+--- a/wrangler.jsonc
++++ b/wrangler.jsonc
+@@ -1,7 +1 @@
+-{
+-  "$schema": "node_modules/wrangler/config-schema.json",
+-  "name": "tanstack-start-app",
+-  "compatibility_date": "2025-09-24",
+-  "compatibility_flags": ["nodejs_compat"],
+-  "main": "src/server.ts",
+-}
++{"$schema":"node_modules/wrangler/config-schema.json","assets":{"binding":"ASSETS","directory":".output/public"},"compatibility_date":"2025-09-24","compatibility_flags":["nodejs_compat"],"main":".output/server/index.mjs","name":"thorbjjcf","no_bundle":true}
+\ No newline at end of file
