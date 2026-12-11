@@ -1,43 +1,33 @@
-Deploy gratis na Cloudflare Workers (thor-cloudflare-v1).
+Correcao do build da Netlify (thor-bun-lock-fix-v1).
 
-O QUE MUDA NO CODIGO
-- vite.config.ts: o preset do Nitro passa a ser dinamico e aceita
-  NITRO_PRESET. Na Cloudflare usa "cloudflare-module"; na Vercel
-  detecta sozinho ("vercel"); no resto continua "netlify".
-  (Substitui o thor-vercel-v1.zip: o preset dele continua valendo
-  dentro desta versao.)
-- Mais nada: wrangler.jsonc, src/server.ts e o plugin da
-  Cloudflare ja existiam no projeto.
+O PROBLEMA
+O build de producao da Netlify falhou na instalacao das
+dependencias (log de 11/12 as 18:19):
+  error: lockfile had changes, but lockfile is frozen
+  note: dependencies in package.json changed since bun.lock
+  was saved: vite changed from ^7.3.1 to ^7.3.6
 
-COMO PUBLICAR (painel da Cloudflare, plano gratis)
-1. Extrair este zip por cima de D:\SISTEMAS\thor-bjj-flow-main,
-   commitar e dar push no GitHub.
-2. Em dash.cloudflare.com, criar conta gratis se nao tiver, e ir
-   em Workers & Pages > Create > Worker > Connect to Git e
-   escolher luc4spas/thor-bjj-flow-main.
-3. Na configuracao do build:
-   Build command: npm run build
-   Deploy command: npx wrangler deploy
-4. Em variaveis de ambiente do build, adicionar:
-   NITRO_PRESET = cloudflare-module
-   VITE_SUPABASE_URL = https://pqsylnizvlybtmwzerxl.supabase.co
-   VITE_SUPABASE_PUBLISHABLE_KEY = sb_publishable_zoCVHyB7QPPcTyVmgSgQyQ_xgfxclDg
-   (As duas do Supabase sao obrigatorias: o .env commitado no repo
-   ainda tem os valores do banco antigo.)
-5. Deploy. A URL vai ser algo como
-   tanstack-start-app.<seu-subdominio>.workers.dev. Depois disso,
-   cada push na main faz deploy automatico.
+O package.json pedia vite ^7.3.6, mas o bun.lock ainda estava
+travado no ^7.3.1. A Netlify roda "bun install
+--frozen-lockfile", que se recusa a instalar quando o lockfile
+nao bate com o package.json.
 
-OPCIONAL
-- O nome do worker esta como "tanstack-start-app" no
-  wrangler.jsonc. Para deixar "thor-bjj-cf", muda o campo "name"
-  la antes do push.
-- O .env esta commitado no repo com os valores antigos. As
-  variaveis do painel resolvem o deploy, mas o ideal depois e
-  tirar o .env do git: git rm --cached .env e adicionar .env
-  no .gitignore.
+O QUE TEM NESTE ZIP
+- bun.lock atualizado com "bun install": vite resolvido para
+  7.3.8 e lockfile normalizado. Verificado aqui:
+  "bun install --frozen-lockfile" passa sem erro e o build
+  local (npm run build) completa.
 
-TESTADO
-- Build com NITRO_PRESET=cloudflare-module gera .output com
-  server/index.mjs + public (assets), e o bundle so contem o
-  banco novo. A URL muda em relacao ao Netlify.
+COMO APLICAR
+1. Extrair o bun.lock por cima de
+   D:\SISTEMAS\thor-bjj-flow-main (substituindo o antigo).
+2. Commitar e dar push. A Netlify refaz o build sozinha.
+3. Nao precisa mudar comando nenhum no painel da Netlify.
+
+OBSERVACAO
+- O build desta vez CHEGOU A RODAR (18:19), ou seja, a pausa
+  por creditos nao esta bloqueando o build agora. O unico
+  erro foi o do lockfile.
+- Se o package.json mudar de novo sem atualizar o lockfile,
+  o erro volta. Regra: sempre que mudar uma dependencia,
+  rodar "bun install" e commitar o bun.lock junto.
