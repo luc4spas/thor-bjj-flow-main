@@ -10,7 +10,12 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 // @cloudflare/vite-plugin builds from this — wrangler.jsonc main alone is insufficient.
 export default defineConfig({
   nitro: {
-    preset: "netlify",
+    // Preset por plataforma: NITRO_PRESET manda (ex.: "cloudflare-module"
+    // no build da Cloudflare); a Vercel e detectada sozinha; o resto
+    // continua com "netlify", como antes.
+    preset:
+      (process.env.NITRO_PRESET as "vercel" | "netlify" | "cloudflare-module" | undefined) ??
+      (process.env.VERCEL ? "vercel" : "netlify"),
   },
   tanstackStart: {
     server: { entry: "server" },

@@ -1,21 +1,43 @@
-Foto do portal no cadastro do aluno (thor-foto-cadastro-v1).
+Deploy gratis na Cloudflare Workers (thor-cloudflare-v1).
 
-Sem migration: a coluna alunos.foto_url ja existe no banco novo
-desde a entrega do portal (thor-portal-perfil-v1).
+O QUE MUDA NO CODIGO
+- vite.config.ts: o preset do Nitro passa a ser dinamico e aceita
+  NITRO_PRESET. Na Cloudflare usa "cloudflare-module"; na Vercel
+  detecta sozinho ("vercel"); no resto continua "netlify".
+  (Substitui o thor-vercel-v1.zip: o preset dele continua valendo
+  dentro desta versao.)
+- Mais nada: wrangler.jsonc, src/server.ts e o plugin da
+  Cloudflare ja existiam no projeto.
 
-O que muda:
-- Lista de Alunos: avatar com a foto ao lado do nome. Sem foto,
-  continua a inicial do nome. Se a foto nao carregar, volta para
-  a inicial.
-- Ficha do aluno: a foto grande do cabecalho passa a mostrar, nesta
-  ordem: 1) foto do portal (alunos.foto_url), 2) foto da catraca
-  local (servidor da academia), 3) iniciais do nome. Se uma falhar,
-  cai para a proxima automaticamente.
-- src/integrations/supabase/types.ts: foto_url adicionado ao tipo
-  da tabela alunos (Row/Insert/Update).
+COMO PUBLICAR (painel da Cloudflare, plano gratis)
+1. Extrair este zip por cima de D:\SISTEMAS\thor-bjj-flow-main,
+   commitar e dar push no GitHub.
+2. Em dash.cloudflare.com, criar conta gratis se nao tiver, e ir
+   em Workers & Pages > Create > Worker > Connect to Git e
+   escolher luc4spas/thor-bjj-flow-main.
+3. Na configuracao do build:
+   Build command: npm run build
+   Deploy command: npx wrangler deploy
+4. Em variaveis de ambiente do build, adicionar:
+   NITRO_PRESET = cloudflare-module
+   VITE_SUPABASE_URL = https://pqsylnizvlybtmwzerxl.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY = sb_publishable_zoCVHyB7QPPcTyVmgSgQyQ_xgfxclDg
+   (As duas do Supabase sao obrigatorias: o .env commitado no repo
+   ainda tem os valores do banco antigo.)
+5. Deploy. A URL vai ser algo como
+   tanstack-start-app.<seu-subdominio>.workers.dev. Depois disso,
+   cada push na main faz deploy automatico.
 
-Arquivos: src/routes/app.alunos.tsx,
-src/components/aluno-ficha-dialog.tsx,
-src/integrations/supabase/types.ts.
-Aplicacao: extrair este zip por cima de
-D:\SISTEMAS\thor-bjj-flow-main e reiniciar o servidor dev.
+OPCIONAL
+- O nome do worker esta como "tanstack-start-app" no
+  wrangler.jsonc. Para deixar "thor-bjj-cf", muda o campo "name"
+  la antes do push.
+- O .env esta commitado no repo com os valores antigos. As
+  variaveis do painel resolvem o deploy, mas o ideal depois e
+  tirar o .env do git: git rm --cached .env e adicionar .env
+  no .gitignore.
+
+TESTADO
+- Build com NITRO_PRESET=cloudflare-module gera .output com
+  server/index.mjs + public (assets), e o bundle so contem o
+  banco novo. A URL muda em relacao ao Netlify.
